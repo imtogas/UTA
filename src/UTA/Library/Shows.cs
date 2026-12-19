@@ -1,0 +1,239 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Diagnostics;
+using System.Windows.Media;
+using UTA.Player;
+
+namespace UTA.Library;
+
+internal sealed partial class Hub
+{
+    void Save(Asset[] a){db.Put(a[0].Show,For(a));Render();}
+    static bool HasArabic(Asset a)=>a.Name.Lang=="ar" || a.Embedded.Split('·').Any(s=>s.Trim().StartsWith("ar"));
+    void Play(Asset[] a,Asset? from,bool includeHidden=false)
+    {
+        if(IsVisible)Owner.Remember();
+        location=detail==""?0:scroll.VerticalOffset;
+        detail=a[0].Show;
+        var active=a.Where(x=>x.Name.Part!="Extra").ToArray();
+        if(from?.Name.Part=="Extra"||active.Length==0)
+        {
+            var x=from??a[0];Hide();launch([x.Path],"general",new QueuePlan(db,For(a),matcher,new(){{x.Path,x}},db.Options.Threshold));return;
+        }
+        var queues=active.GroupBy(x=>x.Name.Slot).Select(g=>g.OrderByDescending(x=>View(x)?.Last).First()).ToList();
+        from??=queues.Where(x=>(includeHidden?Started(x):CanContinue(x))&&!Done(x)).OrderByDescending(x=>View(x)?.Last).FirstOrDefault()
+            ??queues.FirstOrDefault(x=>!Done(x))??queues[0];
+        if(!File.Exists(from.Path)){status.Text=L("الملف غير متاح","File offline");return;}
+        var files=queues.Where(x=>(x.Name.Part=="")== (from.Name.Part=="")).Select(x=>x.Name.Slot==from.Name.Slot?from:x).ToArray();
+        var plan=new QueuePlan(db,For(a),matcher,files.ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase),db.Options.Threshold);
+        plan.Start=Array.IndexOf(files,from);Hide();
+        launch(files.Select(x=>x.Path).ToArray(),from.Kind=="local"?"general":from.Kind,plan);
+    }
+    void Mark(IEnumerable<Asset> a,bool done)
+    {
+        foreach(var f in a)viewing.Mark(f.Path,done,f.Seconds);
+        Reload();
+    }
+    static Episode? Info(Asset a,Meta? meta)=>a.Name.Season<0?meta?.Episodes.ElementAtOrDefault(a.Name.Episode-1):
+        meta?.Episodes.FirstOrDefault(e=>e.Season==a.Name.Season && e.Number==a.Name.Episode);
+    internal static string Missing(Asset[] a,Meta? meta)
+    {
+        var numbers=a.Where(x=>x.Name.Episode>0 && x.Name.Part=="").SelectMany(x=>Enumerable.Range(x.Name.Episode,x.Name.End-x.Name.Episode+1).Select(n=>(x.Name.Season,Number:n))).ToHashSet();
+        if(numbers.Count==0)return "";
+        IEnumerable<string> gaps;
+        if(meta?.Episodes.Count>0 && meta.Total>meta.Episodes.Count && numbers.All(x=>x.Season<=1))
+            gaps=Enumerable.Range(1,meta.Total).Where(i=>!numbers.Contains((1,i))&&!numbers.Contains((-1,i))).Select(i=>"#"+i);
+        else if(meta?.Episodes.Count>0)
+            gaps=meta.Episodes.Select((e,i)=>(e.Season,e.Number,Index:i+1)).Where(x=>!numbers.Contains((x.Season,x.Number))&&!numbers.Contains((-1,x.Index))).Select(x=>$"S{x.Season:00}E{x.Number:00}");
+        else gaps=numbers.GroupBy(x=>x.Season).SelectMany(g=>{
+            int start=g.Key<0?g.Min(x=>x.Number):1;
+            return Enumerable.Range(start,g.Max(x=>x.Number)-start+1).Where(i=>!numbers.Contains((g.Key,i))).Select(i=>g.Key<0?"#"+i:$"S{g.Key:00}E{i:00}");
+        });
+        var values=gaps.ToArray();
+        return values.Length==0?"":values.Length+"   "+string.Join("  ",values.Take(18))+(values.Length>18?" …":"");
+    }
+    void Details(Asset[] a)
+    {
+        var w=For(a);var meta=w.Data;
+        var edit=IconAction("pencil-simple",L("تعديل العمل","Edit title"),()=>Edit(a));edit.Background=Brushes.Transparent;
+        Row(IconAction("arrow-left",Label(page),Back),edit);
+        Hero(a);
+        if(Description(w.Issue) is {Length:>0} issue)Say(issue,13,mint);
+        if(meta!=null)
+        {
+            var about=string.Join("   ·   ",new[]{meta.Original==TitleOf(a)?"":meta.Original,meta.Status,
+                meta.Seasons>0?L("المواسم ","Seasons ")+meta.Seasons:"",meta.Total>0?L("الحلقات ","Episodes ")+meta.Total:"",
+                meta.Minutes>0?meta.Minutes+L(" دقيقة"," min"):""}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+            if(about!="")Say(about);
+            if(meta.Url.StartsWith("https://kitsu.app/anime/")||meta.Url.StartsWith("https://www.tvmaze.com/")||meta.Url.StartsWith("https://www.themoviedb.org/"))
+                Row(Btn(meta.Url.Contains("kitsu.app")?"Kitsu ↗":meta.Url.Contains("tvmaze")?"TVmaze  ·  CC BY-SA ↗":"TMDB ↗",()=>Visit(meta.Url)));
+        }
+        var extras=a.Where(x=>x.Name.Part=="Extra").ToArray();
+        a=a.Where(x=>x.Name.Part!="Extra").ToArray();
+        if(extras.Length>0)
+        {
+            var items=new StackPanel();
+            foreach(var extra in extras)items.Children.Add(Btn("▶   "+Path.GetFileNameWithoutExtension(extra.Path),()=>Play(shows[extra.Show],extra)));
+            body.Children.Add(new Expander{Header=Label("extras")+"    "+extras.Length,Content=items,IsExpanded=page=="extras"||a.Length==0,Margin=new(6)});
+        }
+        if(a.Length==0)return;
+        int total=a.DistinctBy(x=>x.Name.Slot).Count(),done=a.Where(Done).DistinctBy(x=>x.Name.Slot).Count();
+        if(total>1)Say(L($"المتوفر {total}     شاهدت {done}     المتبقي {total-done}",$"{total} available    ·    {done} watched    ·    {total-done} left"),14,muted);
+        var missing=Missing(a,meta);
+        if(missing!="")body.Children.Add(new Expander{Header=(meta?.Episodes.Count>0?L("الحلقات الناقصة   ","Missing episodes   "):L("فجوات محلية   ","Local gaps   "))+missing.Split(' ')[0],Content=T(missing,13,muted),Margin=new(6)});
+        var hide=db.Options.HideSpoilers;
+        var seasons=a.GroupBy(x=>x.Name.Season).ToArray();
+        if(seasons.Length>1){
+            var tabs=Row(Btn(L("الكل","All"),()=>{selected=null;Render();},selected==null));
+            foreach(var s in seasons)tabs.Children.Add(Btn(s.Key switch{-1=>L("ترقيم مطلق","Absolute"),0=>"OVA",_=>L("الموسم ","Season ")+s.Key},()=>{selected=s.Key;limit=40;Render();},selected==s.Key));
+        }
+        foreach(var season in seasons.Where(s=>selected==null||s.Key==selected))
+        {
+            int count=season.DistinctBy(x=>x.Name.Slot).Count(),seen=season.Where(Done).DistinctBy(x=>x.Name.Slot).Count();
+            string head=season.Key switch{0=>"OVA · Specials",-1=>a[0].Name.Episode>0?L("ترقيم مطلق","Absolute"):L("الإصدارات","Versions"),_=>L("الموسم ","Season ")+season.Key};
+            var sectionRow=new DockPanel{Margin=new(0,12,0,0)};
+            var mark=Btn(seen==count?L("إلغاء المشاهدة","Set unwatched"):L("شاهدت الكل","Mark watched"),()=>Mark(season,seen!=count));
+            mark.Background=Brushes.Transparent;mark.Foreground=B(muted);mark.FontSize=13;
+            DockPanel.SetDock(mark,Dock.Right);sectionRow.Children.Add(mark);
+            sectionRow.Children.Add(T(head+$"     {seen}/{count}",19,"#FFFFFF",true));body.Children.Add(sectionRow);
+            foreach(var group in season.GroupBy(x=>x.Name.Slot).Take(limit))
+            {
+                var first=group.First();var info=Info(first,meta);var progress=group.OrderByDescending(x=>View(x)?.Last).First();
+                var v=View(progress);bool doneItem=group.Any(Done);
+                var box=new StackPanel();
+                var line=new DockPanel();box.Children.Add(line);
+                var img=new Border{Width=136,Height=77,CornerRadius=new(9),Background=B(panel),Margin=new(0,0,10,0)};
+                line.Children.Add(img);
+                if(doneItem||!hide)
+                {
+                    if(info?.Still is {Length:>0} image)Still(img,image);else LocalArt(img,first);
+                }
+                else img.Child=new Ui.PhIcon{Kind="eye-slash",Size=22,Foreground=B(muted),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+                var play=PlayRing(()=>Play(a,progress));DockPanel.SetDock(play,Dock.Right);line.Children.Add(play);
+                var more=new StackPanel{Visibility=Visibility.Collapsed,Margin=new(0,10,0,0)};
+                var expand=Btn("⋯",()=>more.Visibility=more.IsVisible?Visibility.Collapsed:Visibility.Visible);
+                expand.ToolTip=L("الإصدارات والتفاصيل والترجمة","Versions, details & subtitles");expand.FontSize=20;expand.Background=Brushes.Transparent;
+                DockPanel.SetDock(expand,Dock.Right);line.Children.Add(expand);
+                var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};line.Children.Add(text);
+                var name=first.Name.Episode>0?EpisodeLabel(first):TitleOf(a);
+                if((doneItem||!hide)&&info?.Title is {Length:>0})name+="   ·   "+info.Title;
+                text.Children.Add(T(name+(doneItem?"   ✓":""),16,"#F3F6FA",true));
+                if(info!=null&&(doneItem||!hide)&&info.Summary!="")more.Children.Add(T(info.Summary,14,muted));
+                more.Children.Add(Btn(doneItem?L("لم أشاهد","Mark unwatched"):L("شاهدتها","Mark watched"),()=>Mark(group,!doneItem)));
+                foreach(var f in group)
+                {
+                    var sub=matcher.Pick(f,w);
+                    bool ar=HasArabic(f)||sub?.Sub.Name.Lang=="ar";
+                    var facts=string.Join("   ·   ",new[]{f.Quality=="—"?"":f.Quality,
+                        f.Seconds>0?TimeSpan.FromSeconds(f.Seconds).ToString(@"hh\:mm\:ss"):"",
+                        ar?L("ترجمة عربية","Arabic subtitles"):""}.Where(x=>x!=""));
+                    if(f==progress)
+                    {
+                        if(group.Count()>1)facts+="   ·   "+group.Count()+L(" نسخ"," versions");
+                        text.Children.Add(T(facts,14,muted));
+                    }
+                    var row=new WrapPanel();
+                    if(group.Count()>1)row.Children.Add(IconAction("play",facts,()=>Play(a,f)));
+                    string caption=sub!=null?Path.GetFileName(sub.Sub.Path)+"  ·  "+sub.Score:(w.Links.ContainsKey(f.Path)?L("يدوي","Manual"):L("مراجعة الترجمة","Review subtitles"));
+                    var subBtn=Btn(new TextBlock{Text=caption,TextTrimming=TextTrimming.CharacterEllipsis},()=>Subtitles(a,f));
+                    subBtn.MaxWidth=345;subBtn.ToolTip=sub?.Sub.Path;row.Children.Add(subBtn);more.Children.Add(row);
+                    more.Children.Add(T(f.Path,13,muted));
+                    more.Children.Add(T(string.Join("   ·   ",new[]{f.Quality,f.Codec,f.BitDepth>0?f.BitDepth+" bit":"",f.Hdr,f.Audio,f.Embedded}.Where(s=>!string.IsNullOrWhiteSpace(s))),13,muted));
+                }
+                if(doneItem||v?.Seconds>0&&v.Duration>0)text.Children.Add(WatchLine(doneItem?1:v!.Seconds/v.Duration));
+                box.Children.Add(more);
+                body.Children.Add(MediaRow(box));
+            }
+            if(count>limit)More();
+        }
+    }
+    async void Still(Border b,string url)
+    {
+        if(url=="")return;
+        try{
+            string file=Metadata.ArtPath(db,url);
+            if(!File.Exists(file)&&db.Options.Online)
+            {
+                await Task.Delay(500,lifetime.Token);
+                if(!b.IsVisible || Owner.LibrarySuspended || GameMode.Busy)return;
+                file=await Metadata.Art(db,url,lifetime.Token);
+            }
+            if(!ending && !Owner.LibrarySuspended)LoadImage(b,[file],190,null);
+        }catch(Exception e){if(!ending)AppLog.Write(db.Folder,e.Message);}
+    }
+    void Subtitles(Asset[] a,Asset f)
+    {
+        body.Children.Clear();scroll.ScrollToTop();
+        var w=For(a);Say(Path.GetFileName(f.Path),20,mint);
+        void Link(string? path,bool learn=false){
+            if(path==null)w.Links.Remove(f.Path);else w.Links[f.Path]=path;
+            if(learn && path!=null)w.Aliases.Add(assets.First(x=>x.Path==path).Name.Title);
+            Save(a);
+        }
+        Row(Btn("‹ "+TitleOf(a),Render),Btn(L("تلقائي","Automatic"),()=>Link(null)),Btn(L("مدمجة فقط","Embedded only"),()=>Link("")),
+            Btn(L("اختيار ملف","Browse"),()=>{if(PickFile("Subtitles|*.srt;*.ass;*.ssa;*.vtt;*.sup;*.sub;*.idx") is {} file)Link(file);}));
+        Say(L("الدرجات من 100. اختر ملفًا لهذه الحلقة أو احفظ اسمه البديل لبقية الحلقات.","Scores out of 100. Select a file once or learn its title for other episodes."));
+        var input=new TextBox{Width=290,Padding=new(8),Margin=new(5)};
+        Row(T(L("بحث في الترجمات","Filter subtitles")),input);
+        var list=new StackPanel();body.Children.Add(list);
+        void Draw()
+        {
+            list.Children.Clear();
+            var candidates=input.Text.Length==0?matcher.Find(f,w):assets.Where(x=>x.Kind=="subs"&&x.Path.Contains(input.Text,StringComparison.OrdinalIgnoreCase)).Select(x=>new Link(x,0,""));
+            foreach(var link in candidates.Take(60))
+            {
+                var x=link.Sub;
+                var row=new WrapPanel();var btn=Btn($"{link.Score}   {link.Reason}    {x.Name.Lang}    {Path.GetFileName(x.Path)}",()=>Link(x.Path));
+                btn.ToolTip=x.Path;row.Children.Add(btn);row.Children.Add(Btn("+  "+x.Name.Title,()=>Link(x.Path,true)));list.Children.Add(row);
+                list.Children.Add(T(x.Path,12,muted));
+            }
+        }
+        input.TextChanged+=(_,_)=>Draw();Draw();
+    }
+    void Edit(Asset[] a)
+    {
+        body.Children.Clear();scroll.ScrollToTop();var w=For(a);
+        Row(Btn("‹  "+TitleOf(a),Render));
+        void Field(string name,string value,Action<string> apply)=>Row(Btn(name+"    "+value,()=>{if(Ask(name,value) is {} s){apply(s);Save(a);Edit(a);}}));
+        Field(L("عنوان العرض","Display title"),w.Title,s=>w.Title=s);
+        Field(L("أسماء بديلة مفصولة بفاصلة","Aliases, comma separated"),string.Join(", ",w.Aliases),s=>w.Aliases=s.Split([',','،'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).ToList());
+        Field(L("لغة الصوت","Audio languages")+"  jpn,eng",w.Audio,s=>w.Audio=s);
+        Field(L("لغة الترجمة","Subtitle languages"),w.Sub,s=>w.Sub=s);
+        Field(L("مدة المقدمة بالثواني","Intro seconds"),w.Intro.ToString(),s=>w.Intro=Math.Clamp(int.Parse(s),0,3600));
+        Field(L("مدة النهاية بالثواني","Ending seconds"),w.Ending.ToString(),s=>w.Ending=Math.Clamp(int.Parse(s),0,3600));
+        Field(L("إزاحة الترقيم المطلق لكل موسم","Absolute offsets by season")+"  1=0,2=12",string.Join(",",w.Offset.Select(k=>$"{k.Key}={k.Value}")),s=>w.Offset=s.Split(',',StringSplitOptions.RemoveEmptyEntries).Select(v=>v.Split('=')).ToDictionary(x=>int.Parse(x[0]),x=>Math.Clamp(int.Parse(x[1]),0,99999)));
+        Row(Btn(L("اختيار غلاف","Set poster"),()=>{if(PickFile("Image|*.jpg;*.png;*.jpeg") is {} file){w.Poster=file;Save(a);}}));
+        Say(L("إعداد الصورة لهذا العمل","Picture preset for this title"),17,mint);
+        var row=Row();
+        foreach(var name in Picture.Presets.Prepend(""))row.Children.Add(Btn(name==""?L("من المشغل","From player"):name,()=>{w.Picture=name;Save(a);},w.Picture==name));
+    }
+    static void Visit(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+    void Candidates(Asset[] a)
+    {
+        body.Children.Clear();scroll.ScrollToTop();var w=For(a);
+        Row(Btn("‹  "+TitleOf(a),Render),Btn(L("بحث عن معلومات","Search by name"),()=>{if(Ask("Kitsu  /  TVmaze  /  TMDB",TitleOf(a)) is {Length:>0} title)Lookup(a,title,null);}));
+        Row(Btn(L("تحديث معلومات هذا العمل","Refresh title metadata"),()=>RefreshMetadata([a[0].Show])));
+        if(Description(w.Issue) is {Length:>0} issue)Say(issue,13,mint);
+        if(!db.Options.Online)Say(L("فعّل البحث عبر الإنترنت من إعدادات المجلدات.","Enable online metadata under folders."));
+        if(a[0].Kind=="movies" && Metadata.Token=="")Say(L("تتوفر أفلام أنمي عبر Kitsu. أضف رمز TMDB في الإعدادات للأفلام الأخرى.","Kitsu covers anime films. Add a TMDB token for other movies."));
+        if(w.Candidates.Count==0)Say(L("لا توجد اقتراحات محفوظة. ابحث بالعنوان الأصلي أو البديل.","No saved matches. Search using an original or alternative title."));
+        foreach(var c in w.Candidates)Row(Btn($"{c.Provider}   {c.Title}    {c.Year}   {c.Original}",()=>Lookup(a,"",c)));
+    }
+    async void Lookup(Asset[] a,string title,MatchOption? pick)
+    {
+        if(!db.Options.Online)return;
+        status.Text=L("جارٍ جلب المعلومات","Fetching metadata");
+        try
+        {
+            if(pick!=null)await Metadata.Assign(db,a[0].Show,pick,lifetime.Token);
+            else{
+                FetchIssue issue=FetchIssue.None;
+                var results=await Metadata.Search(MediaName.Display(title),a[0].Kind=="movies" || a[0].Kind=="anime"&&a[0].Name.Episode==0,lifetime.Token,a[0].Kind=="anime",value=>issue=value);
+                var w=db.For(a[0].Show);
+                w.Candidates=results;w.Checked=DateTime.UtcNow;w.Issue=results.Count>0?FetchIssue.Review:issue;
+                db.Put(a[0].Show,w);
+            }
+            Reload();if(pick==null && detail==a[0].Show)Candidates(a);
+        }catch(Exception e){if(!ending)status.Text=Description(Metadata.Classify(e));}
+    }
+}

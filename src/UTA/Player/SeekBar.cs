@@ -1,0 +1,116 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using UTA.Ui;
+
+namespace UTA.Player;
+
+public partial class PlayerWindow
+{
+    internal static double SeekFraction(double x,double width,double thumb=12) =>
+        width<=thumb?0:Math.Clamp((x-thumb/2)/(width-thumb),0,1);
+
+    static BitmapSource? PreviewFrame(string path,double seconds)
+    {
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!File.Exists(path))return null;
+        if(new DriveInfo(Path.GetPathRoot(path)!).DriveType!=DriveType.Fixed)return null;
+        Engine.Share.ClipTranscoder.Load(AppContext.BaseDirectory);
+        using var grab=new Engine.Share.FrameGrabber(path);
+        return grab.Grab(seconds,192,exact:false)?.ToBitmap();
+    }
+
+    Action closeSeekStamp=null!;
+    void ConfigureSeek()
+    {
+        var stamp=new ToolTip{PlacementTarget=Seek,Placement=PlacementMode.Relative,VerticalOffset=-34, StaysOpen=true};
+        var picture=new Image{Width=192,Height=108,Visibility=Visibility.Collapsed};
+        var label=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center};
+        stamp.Content=new StackPanel{Children={picture,label}};
+        var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(340)};
+        int version=0;
+        bool busy=false;
+        double target=0,x=0;
+        string file="";
+        void ClearPicture()
+        {
+            version++;delay.Stop();picture.Source=null;picture.Visibility=Visibility.Collapsed;
+            stamp.VerticalOffset=-34;
+        }
+        void CloseStamp(){ClearPicture();stamp.IsOpen=false;}
+        closeSeekStamp=CloseStamp;
+        delay.Tick+=async (_,_)=>{
+            delay.Stop();
+            if(!prefs.SeekPreview||!stamp.IsOpen||dragging||ending||state?.Path!=file||Library.GameMode.Busy)return;
+            if(busy){delay.Start();return;}
+            busy=true;
+            int request=version;
+            var path=file;var at=target;
+            try
+            {
+                var frame=await Task.Run(()=>PreviewFrame(path,at));
+                if(frame==null||request!=version||!stamp.IsOpen||ending||state?.Path!=path||!prefs.SeekPreview)return;
+                picture.Source=frame;picture.Visibility=Visibility.Visible;
+                stamp.VerticalOffset=-150;
+                stamp.HorizontalOffset=Math.Clamp(x-105,0,Math.Max(0,Seek.ActualWidth-210));
+            }
+            catch(Exception ex) when(ex is not OutOfMemoryException){ /* Time alone remains available. */ }
+            finally{busy=false;}
+        };
+        Deactivated+=(_,_)=>CloseStamp();
+        Closed+=(_,_)=>CloseStamp();
+        double previewAt=double.NaN;
+        void Select(MouseEventArgs e)
+        {
+            var point=e.GetPosition(Seek);
+            var timestamp=SeekAt(point.X);
+            if(dragging)Seek.Value=timestamp;
+            if(state?.Duration is not >0){CloseStamp();return;}
+            ClearPicture();
+            label.Text=Clock(timestamp);
+            if(prefs.SeekPreview&&!dragging&&state.Path.Length>0)
+            {
+                target=timestamp;file=state.Path;x=point.X;delay.Start();
+            }
+            stamp.HorizontalOffset=Math.Clamp(point.X-26,0,Math.Max(0,Seek.ActualWidth-55));
+            if(!stamp.IsOpen)stamp.IsOpen=true;
+            Wake();
+        }
+        Seek.PreviewMouseLeftButtonDown+=(_,e)=>{
+            if(engine==null||state?.Duration is not >0)return;
+            e.Handled=true;
+            Seek.Focus();dragging=true;Seek.CaptureMouse();Select(e);
+            // Jump on click, then commit the final target once when a drag ends.
+            Commit();
+        };
+        Seek.PreviewMouseMove+=(_,e)=>Select(e);
+        Seek.PreviewMouseLeftButtonUp+=(_,e)=>{
+            if(!dragging)return;
+            e.Handled=true;Select(e);dragging=false;Commit();
+            Seek.ReleaseMouseCapture();
+        };
+        Seek.LostMouseCapture+=(_,_)=>{if(dragging){dragging=false;Commit();}CloseStamp();};
+        Seek.MouseLeave+=(_,_)=>{if(!dragging)CloseStamp();};
+        Seek.IsVisibleChanged+=(_,_)=>{if(!Seek.IsVisible)CloseStamp();};
+        Seek.PreviewKeyDown+=(_,e)=>{
+            if(engine==null||state?.Duration is not >0)return;
+            double? value=e.Key switch{
+                Key.Left=>Seek.Value-5,Key.Right=>Seek.Value+5,Key.Home=>0,Key.End=>Seek.Maximum,_=>null
+            };
+            if(value==null)return;
+            Seek.Value=Math.Clamp(value.Value,0,Seek.Maximum);Commit();e.Handled=true;
+        };
+        Seek.ValueChanged+=(_,_)=>{if(dragging)Elapsed.Text=Clock(Seek.Value);};
+        void Commit()
+        {
+            if(dragging)previewAt=Seek.Value;
+            else if(Seek.IsMouseCaptured&&Math.Abs(previewAt-Seek.Value)<.03)return;
+            Elapsed.Text=Clock(Seek.Value);
+            JumpTo(Seek.Value);
+        }
+    }
+    double SeekAt(double x)=>SeekFraction(x,Seek.ActualWidth)*Seek.Maximum;
+    void JumpTo(double seconds)=>engine?.Cmd("seek",Mpv.F(seconds),"absolute+exact");
+}

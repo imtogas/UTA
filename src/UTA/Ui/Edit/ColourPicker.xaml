@@ -1,0 +1,79 @@
+<UserControl x:Class="UTA.Ui.Edit.ColourPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:UTA.Ui"
+             Width="220" FlowDirection="LeftToRight">
+    <StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <!-- Saturation across, brightness down, in the chosen hue -->
+            <Border x:Name="Field" Height="132" CornerRadius="8" ClipToBounds="True" Background="Transparent" Cursor="Cross"
+                    MouseLeftButtonDown="OnFieldDown" MouseMove="OnFieldMove" MouseLeftButtonUp="OnFieldUp">
+                <Grid>
+                    <Rectangle x:Name="HueFill" Fill="#FF0000"/>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FFFFFFFF" Offset="0"/>
+                                <GradientStop Color="#00FFFFFF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#00000000" Offset="0"/>
+                                <GradientStop Color="#FF000000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Ellipse x:Name="FieldMark" Width="14" Height="14" Stroke="White" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Top"
+                             IsHitTestVisible="False">
+                        <Ellipse.Effect>
+                            <DropShadowEffect Color="Black" ShadowDepth="0" BlurRadius="3" Opacity="0.8"/>
+                        </Ellipse.Effect>
+                    </Ellipse>
+                </Grid>
+            </Border>
+            <!-- The hue, top to bottom -->
+            <Border x:Name="HueBar" Grid.Column="1" Width="18" Height="132" Margin="10,0,0,0" CornerRadius="6" ClipToBounds="True" Cursor="Cross"
+                    MouseLeftButtonDown="OnHueDown" MouseMove="OnHueMove" MouseLeftButtonUp="OnHueUp">
+                <Grid>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FF0000" Offset="0"/>
+                                <GradientStop Color="#FFFF00" Offset="0.167"/>
+                                <GradientStop Color="#00FF00" Offset="0.333"/>
+                                <GradientStop Color="#00FFFF" Offset="0.5"/>
+                                <GradientStop Color="#0000FF" Offset="0.667"/>
+                                <GradientStop Color="#FF00FF" Offset="0.833"/>
+                                <GradientStop Color="#FF0000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Border x:Name="HueMark" Height="6" BorderBrush="White" BorderThickness="2" CornerRadius="3" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                </Grid>
+            </Border>
+        </Grid>
+        <!-- The colour and its code (typed or pasted) -->
+        <Grid Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Ellipse x:Name="Preview" Width="28" Height="28" Stroke="{DynamicResource ControlStroke}" StrokeThickness="1" Margin="0,0,10,0"/>
+            <TextBox x:Name="HexBox" Grid.Column="1" FontFamily="Cascadia Mono, Consolas" FontSize="13" CharacterCasing="Upper" MaxLength="7"
+                     VerticalContentAlignment="Center" TextChanged="OnHexChanged" AutomationProperties.Name="{l:T editor.colour.hex}"/>
+            <!-- The eyedropper: a colour from anywhere on the screen -->
+            <Button x:Name="Dropper" Grid.Column="2" Style="{StaticResource IconButton}" Width="30" Height="30" Margin="6,0,0,0" VerticalAlignment="Center"
+                    Click="OnDropper" ToolTip="{l:T editor.colour.dropper}" AutomationProperties.Name="{l:T editor.colour.dropper}">
+                <l:PhIcon Kind="eyedropper" Size="16"/>
+            </Button>
+        </Grid>
+    </StackPanel>
+</UserControl>

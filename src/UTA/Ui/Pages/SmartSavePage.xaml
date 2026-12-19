@@ -1,0 +1,231 @@
+<UserControl x:Class="UTA.Ui.Pages.SmartSavePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:UTA.Ui">
+    <UserControl.Resources>
+        <!-- Recording a phrase (either one): three dots, the step, the microphone level and what went wrong -->
+        <DataTemplate x:Key="Enrolling">
+    <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="10" Height="10" Margin="0,0,6,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource StrokeStrong}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding VoiceDone1}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentText}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <Ellipse Width="10" Height="10" Margin="0,0,6,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource StrokeStrong}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding VoiceDone2}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentText}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <Ellipse Width="10" Height="10" Margin="0,0,14,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource StrokeStrong}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding VoiceDone3}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentText}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Style="{StaticResource Label}" FontSize="15" FontWeight="SemiBold" Text="{Binding VoiceStep}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="{l:T voice.cancel}" Command="{Binding VoiceCancelCommand}"/>
+                    </Grid>
+                    <l:LevelBar Channel="mic" Margin="0,16,0,0" AutomationProperties.Name="{l:T audio.level}"/>
+                    <TextBlock Text="{Binding VoiceMessage}" Foreground="{DynamicResource Warning}" Margin="0,12,0,0" TextWrapping="Wrap"
+                               Visibility="{Binding VoiceMessage, Converter={StaticResource Vis}}"/>
+                </StackPanel>
+        </DataTemplate>
+        <!-- Testing (from either card): say a phrase, see which one matched and how strongly -->
+        <DataTemplate x:Key="Testing">
+    <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Label}" FontSize="15" FontWeight="SemiBold" Text="{l:T voice.testing}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="{l:T voice.done}" Command="{Binding VoiceCancelCommand}"/>
+                    </Grid>
+                    <l:LevelBar Channel="mic" Margin="0,16,0,0" AutomationProperties.Name="{l:T audio.level}"/>
+                    <Grid Margin="0,16,0,0" Visibility="{Binding VoiceResult, Converter={StaticResource Vis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding VoiceResult}" FontWeight="SemiBold" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding VoiceLastMatch}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Success}"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ProgressBar Grid.Column="1" Height="6" Minimum="0" Maximum="1" Value="{Binding VoiceStrength, Mode=OneWay}" Margin="16,0"
+                                     Foreground="{DynamicResource AccentText}" Background="{DynamicResource Stroke}" BorderThickness="0" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{l:T voice.strength}"/>
+                        <TextBlock Grid.Column="2" Style="{StaticResource Caption}" Text="{l:T voice.strength}" VerticalAlignment="Center"/>
+                    </Grid>
+                </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Style="{StaticResource Title}" Text="{l:T nav.voice}"/>
+
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <l:PhIcon Kind="microphone" Size="20" Foreground="{DynamicResource AccentText}" Margin="0,0,12,0"/>
+                    <TextBlock Grid.Column="1" Style="{StaticResource Section}" Text="{l:T voice.enable}" VerticalAlignment="Center"/>
+                    <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding VoiceEnabled}" AutomationProperties.Name="{l:T voice.enable}"/>
+                </Grid>
+                <Button Style="{StaticResource Link}" Content="{Binding VoiceListensTo}" Command="{Binding ShowAudioCommand}" HorizontalAlignment="Left"
+                        Margin="30,6,0,0" Visibility="{Binding VoiceListensTo, Converter={StaticResource Vis}}"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Section}" Text="{l:T voice.phrase}"/>
+
+                <!-- No phrase yet -->
+                <Grid Margin="0,14,0,0" Visibility="{Binding VoiceView, Converter={StaticResource EqVis}, ConverterParameter=none}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="{l:T voice.none}"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="{l:T voice.record}" Command="{Binding VoiceRecordCommand}"
+                            Margin="16,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- Phrase ready -->
+                <Grid Margin="0,14,0,0" Visibility="{Binding VoiceView, Converter={StaticResource EqVis}, ConverterParameter=ready}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource SuccessSoft}" VerticalAlignment="Center">
+                        <l:PhIcon Kind="check" Size="16" Foreground="{DynamicResource Success}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Grid.Column="1" Style="{StaticResource Label}" Text="{l:T voice.ready}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button Style="{StaticResource AccentGhost}" Content="{l:T voice.test}" Command="{Binding VoiceTestCommand}"/>
+                        <Button Style="{StaticResource Ghost}" Content="{l:T voice.recordAgain}" Command="{Binding VoiceRecordCommand}" Margin="8,0,0,0"/>
+                        <Button Style="{StaticResource Ghost}" Command="{Binding VoiceDeleteCommand}" Margin="8,0,0,0" Padding="11,9"
+                                ToolTip="{l:T voice.delete}" AutomationProperties.Name="{l:T voice.delete}">
+                            <l:PhIcon Kind="trash" Size="16"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Recording the phrase -->
+                <ContentControl Margin="0,14,0,0" Content="{Binding}" ContentTemplate="{StaticResource Enrolling}" Focusable="False"
+                                Visibility="{Binding VoiceView, Converter={StaticResource EqVis}, ConverterParameter=enrolling}"/>
+
+                <!-- Testing -->
+                <ContentControl Margin="0,14,0,0" Content="{Binding}" ContentTemplate="{StaticResource Testing}" Focusable="False"
+                                Visibility="{Binding VoiceView, Converter={StaticResource EqVis}, ConverterParameter=testing}"/>
+
+                <TextBlock Text="{Binding VoiceNote}" Foreground="{DynamicResource Warning}" Margin="0,12,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding VoiceNote, Converter={StaticResource Vis}}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- The second phrase: takes a screenshot instead of saving a clip -->
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Section}" Text="{l:T voice.shotPhrase}"/>
+
+                <Grid Margin="0,14,0,0" Visibility="{Binding ShotView, Converter={StaticResource EqVis}, ConverterParameter=none}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="{l:T voice.shotNone}"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="{l:T voice.record}" Command="{Binding VoiceRecordShotCommand}"
+                            Margin="16,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+
+                <Grid Margin="0,14,0,0" Visibility="{Binding ShotView, Converter={StaticResource EqVis}, ConverterParameter=ready}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource SuccessSoft}" VerticalAlignment="Center">
+                        <l:PhIcon Kind="check" Size="16" Foreground="{DynamicResource Success}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Grid.Column="1" Style="{StaticResource Label}" Text="{l:T voice.shotReady}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button Style="{StaticResource AccentGhost}" Content="{l:T voice.test}" Command="{Binding VoiceTestShotCommand}"/>
+                        <Button Style="{StaticResource Ghost}" Content="{l:T voice.recordAgain}" Command="{Binding VoiceRecordShotCommand}" Margin="8,0,0,0"/>
+                        <Button Style="{StaticResource Ghost}" Command="{Binding VoiceDeleteShotCommand}" Margin="8,0,0,0" Padding="11,9"
+                                ToolTip="{l:T voice.delete}" AutomationProperties.Name="{l:T voice.delete}">
+                            <l:PhIcon Kind="trash" Size="16"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <ContentControl Margin="0,14,0,0" Content="{Binding}" ContentTemplate="{StaticResource Enrolling}" Focusable="False"
+                                Visibility="{Binding ShotView, Converter={StaticResource EqVis}, ConverterParameter=enrolling}"/>
+                <ContentControl Margin="0,14,0,0" Content="{Binding}" ContentTemplate="{StaticResource Testing}" Focusable="False"
+                                Visibility="{Binding ShotView, Converter={StaticResource EqVis}, ConverterParameter=testing}"/>
+
+                <TextBlock Text="{Binding ShotNote}" Foreground="{DynamicResource Warning}" Margin="0,12,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding ShotNote, Converter={StaticResource Vis}}"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Label}" Text="{l:T voice.sensitivity}"/>
+                    <l:SegmentBar Grid.Column="1"><StackPanel Orientation="Horizontal">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="vs" Content="{l:T voice.strict}"
+                                     IsChecked="{Binding VoiceSensitivity, Converter={StaticResource Eq}, ConverterParameter=Strict}"/>
+                        <RadioButton Style="{StaticResource Segment}" GroupName="vs" Content="{l:T voice.normal}"
+                                     IsChecked="{Binding VoiceSensitivity, Converter={StaticResource Eq}, ConverterParameter=Normal}"/>
+                        <RadioButton Style="{StaticResource Segment}" GroupName="vs" Content="{l:T voice.easy}"
+                                     IsChecked="{Binding VoiceSensitivity, Converter={StaticResource Eq}, ConverterParameter=Easy}"/>
+                    </StackPanel></l:SegmentBar>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <Button x:Name="ImportButton" Style="{StaticResource Ghost}" Content="{l:T voice.import}" Click="ImportVoice" HorizontalAlignment="Left" Margin="0,8,0,8"/>
+    </StackPanel>
+</UserControl>

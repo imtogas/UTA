@@ -1,0 +1,7 @@
+* text=auto
+*.png binary
+*.ico binary
+*.onnx binary
+# The project page media (screenshots, trailer) and the work's plans and specs stay out of the source zip each release ships
+docs/media export-ignore
+docs/superpowers export-ignore

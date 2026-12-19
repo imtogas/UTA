@@ -1,0 +1,283 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using UTA.Ui;
+
+namespace UTA.Player;
+
+public partial class PlayerWindow
+{
+    static SolidColorBrush Brush(string value)=>new((Color)ColorConverter.ConvertFromString(value));
+    TextBlock? info;
+    void Headers()
+    {
+        foreach(var group in new[]{Actions,Buttons,Sound,Views,OpenActions})group.Children.Clear();
+        Stage.FlowDirection=Pane.FlowDirection=Side.FlowDirection=OpenActions.FlowDirection=prefs.Arabic?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
+        Screen.FlowDirection=FlowDirection.LeftToRight;
+        Hint.Text=L("اسحب فيديو هنا أو افتح ملفًا من جهازك","Drop a video here or open a local file");
+        FileTitle.Text=state?.Path is {Length:>0} path?Path.GetFileName(path):"Player";
+        Last();
+        Button Btn(Panel parent,string glyph,string title,Action action,string? label=null,bool primary=false)
+        {
+            var icon=new PhIcon{Kind=glyph,Size=primary?23:20,VerticalAlignment=VerticalAlignment.Center};
+            var btn = new Button{ToolTip=title,Content=icon,Style=(Style)FindResource(primary?"Primary":"Bare"),Focusable=false};
+            System.Windows.Automation.AutomationProperties.SetName(btn,title);
+            if(label!=null)
+            {
+                btn.Content=null;
+                var row=new StackPanel{Orientation=Orientation.Horizontal};
+                row.Children.Add(icon);
+                row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new(10,0,10,0)});
+                btn.Content=row;
+                if(!primary){btn.Background=Brush("#293E4B");btn.Padding=new(15,12,10,12);}
+            }
+            btn.Click+=(_,_)=>{Wake();action();};
+            parent.Children.Add(btn);return btn;
+        }
+        string open=L("فتح ملف","Open file"), local=L("فتح مجلد","Open folder");
+        Btn(OpenActions,"folder-open",open,()=>Choose(),open,true);
+        Btn(OpenActions,"film-strip",local,ChooseFolder,local).Margin=new(9,2,9,2);
+        string library=L("المكتبة","Library");
+        Btn(OpenActions,"rows",library,OpenLibrary,library);
+        Btn(Actions,"arrow-left",L("رجوع","Back")+"   Alt+←",()=>Navigate("back"));
+        Btn(Actions,"app-window",L("الرئيسية","Home"),()=>Navigate("home"));
+        Btn(Actions,"stack",L("الحلقات","Episodes"),()=>Navigate("episodes"));
+        Btn(Actions,"rows",library,OpenLibrary);
+        Btn(Actions,"folder-open",open+"   Ctrl+O",()=>Choose());
+        Btn(Actions,"film-strip",TitleFor("list"),()=>Switch("list"));
+        Btn(Actions,"closed-captioning",TitleFor("tracks"),()=>Switch("tracks"));
+        Btn(Actions,"sparkle",TitleFor("image"),()=>Switch("image"));
+        Btn(Actions,"gauge",TitleFor("info"),()=>Switch("info"));
+        Btn(Actions,"gear-six",TitleFor("basic"),()=>Switch("basic-video"));
+        var lang=new Button{Content=prefs.Arabic?"EN":"عربي",Style=(Style)FindResource("Bare"),FontWeight=FontWeights.SemiBold};
+        lang.Click+=(_,_)=>{prefs.Arabic=!prefs.Arabic; Headers(); if(pane!="") DrawPane();};
+        Actions.Children.Add(lang);
+        Actions.Children.Add(new Border{Width=1,Height=20,Background=Brush("#344052"),Margin=new(9,0,10,0)});
+        Btn(Actions,"minus",L("تصغير","Minimize"),()=>WindowState=WindowState.Minimized);
+        Btn(Actions,"square",L("تكبير","Maximize"),Maximize);
+        Btn(Actions,"x",L("إغلاق","Close"),Close);
+        speaker=(PhIcon)Btn(Sound,"speaker-high",L("كتم الصوت","Mute"),()=>{if(engine!=null)engine.Cmd("cycle","mute");else {prefs.Mute=!prefs.Mute;speaker.Kind=prefs.Mute?"speaker-slash":"speaker-high";}}).Content;
+        volume=new Slider{Minimum=0,Maximum=100,Value=prefs.Volume,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center,Width=94,Focusable=false};
+        volume.ValueChanged+=(_,_)=>{ if(!syncing){prefs.Volume=volume.Value; engine?.Set("volume",Mpv.F(volume.Value));}};
+        Sound.Children.Add(volume);
+        Btn(Buttons,"skip-back",L("السابق","Previous"),()=>Step(-1));
+        Btn(Buttons,"arrow-counter-clockwise",L("رجوع 10 ثوانٍ","Back 10 s"),()=>engine?.Cmd("seek","-10","relative+exact"));
+        var main=Btn(Buttons,"play",L("تشغيل أو إيقاف","Play or pause")+"   Space",Toggle,null,true);
+        main.Padding=new(14,10,14,10);main.Margin=new(9,0,9,0);play=(PhIcon)main.Content;
+        Btn(Buttons,"arrow-clockwise",L("تقديم 10 ثوانٍ","Forward 10 s"),()=>engine?.Cmd("seek","10","relative+exact"));
+        Btn(Buttons,"skip-forward",L("التالي","Next"),()=>Step(1));
+        speed=new Button{Content="1×",Style=(Style)FindResource("Bare"),ToolTip=TitleFor("view"),Focusable=false};
+        speed.Click+=(_,_)=>Switch("view");Views.Children.Add(speed);
+        Btn(Views,"camera",L("التقاط صورة","Screenshot"),()=>engine?.Cmd("screenshot","subtitles"));
+        Btn(Views,"app-window",L("المشغّل المصغر","Mini player"),Mini);
+        Btn(Views,"corners-out",L("ملء الشاشة","Fullscreen")+"   F",Full);
+    }
+    void Step(int delta)
+    {
+        if(state==null || details==null)return;
+        int i=state.Index+delta;
+        if(i<0 || i>=details.Paths.Length) return;
+        engine?.Cmd("playlist-play-index",i.ToString());
+        engine?.Set("pause","no");
+    }
+    string TitleFor(string page)=>page switch
+    {
+        "about"=>L("حول UTA","About UTA"),
+        "list"=>L("قائمة التشغيل","Playlist"),
+        "subtitles"=>L("الترجمة","Subtitles"),
+        "tracks"=>L("الصوت والترجمة","Audio & subtitles"),
+        "basic" or "basic-video" or "basic-audio" or "basic-playback"=>L("إعدادات المشغّل","Player settings"),
+        "output"=>L("مخرج صوت المشغّل","Player audio output"),
+        "image"=>L("الصورة والمؤثرات","Picture & shaders"),
+        "view"=>L("عناصر التشغيل","Playback"),
+        "info"=>L("معلومات الفيديو","Video information"),
+        _=>L("الإعدادات المتقدمة","Advanced")
+    };
+    StackPanel? embeddedSettings;
+    StackPanel SettingsTarget=>embeddedSettings??Pane;
+    internal void EmbedSettings(StackPanel target,string section)
+    {
+        embeddedSettings=target;pane=section;DrawPane();
+    }
+    internal void EndEmbeddedSettings()
+    {
+        if(embeddedSettings==null)return;
+        embeddedSettings=null;pane="";
+    }
+    void Switch(string name)
+    {
+        if(embeddedSettings!=null){pane=name;DrawPane();Reveal(embeddedSettings);return;}
+        if(mini)Mini();
+        if(pane==name){HideSide();return;}
+        pane=name;
+        if(engine!=null){engine.Inspecting=name is "info" or "list" or "tracks";if(engine.Inspecting)engine.Send(_=>{});}
+        Side.Visibility=Visibility.Visible;
+        Scroll.ScrollToTop();
+        DrawPane();
+        Reveal(Scroll);
+        Wake();
+    }
+    void HideSide(object? sender=null,RoutedEventArgs? e=null)
+    {
+        if(engine!=null)engine.Inspecting=false;
+        EndEmbeddedSettings();pane="";Side.Visibility=Visibility.Collapsed;SettingsTarget.Children.Clear();Wake();
+    }
+    void DrawPane()
+    {
+        SettingsTarget.Children.Clear();
+        SideTitle.Text=TitleFor(pane);
+        switch(pane)
+        {
+            case "basic": case "basic-video": case "basic-audio": case "basic-playback": BasicPane(); break;
+            case "output": OutputPane(); break;
+            case "about": AboutPane(); break;
+            case "list": QueuePane(); break;
+            case "tracks": TracksPane(); break;
+            case "subtitles": SubtitlePane(); break;
+            case "view": ViewPane(); break;
+            case "image": ImagePane(); break;
+            case "info":
+                info=Label(details?.Info??"—",true);
+                info.FlowDirection=FlowDirection.LeftToRight;info.FontFamily=new("Consolas");info.LineHeight=23;
+                Row(TitleFor("image"),()=>Switch("image"));
+                break;
+            case "advanced": AdvancedPane(); break;
+        }
+    }
+    TextBlock Label(string text,bool light=false)
+    {
+        var label=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new(2,13,2,6),
+            Foreground=Brush(light?"#D8E6ED":"#9CADBD")};
+        SettingsTarget.Children.Add(label);return label;
+    }
+    Button Row(string text,Action action,bool selected=false)
+    {
+        var btn=new Button{Content=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Stretch,
+            HorizontalAlignment=HorizontalAlignment.Stretch,Padding=new(12,10,12,10),Margin=new(0,3,0,3)};
+        if(selected){btn.Foreground=Brush("#64EFCD");btn.Background=Brush("#163833");}
+        btn.Click+=(_,_)=>{
+            try{action();}catch(Exception ex){Error(ex.Message);}
+        };
+        SettingsTarget.Children.Add(btn);return btn;
+    }
+    void Pair(string a,Action actA,string b,Action actB)
+    {
+        var line=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
+        foreach(var (label,action) in new[]{(a,actA),(b,actB)})
+        {
+            var button=new Button{Content=label,Padding=new(5,9,5,9)};
+            button.Click+=(_,_)=>{try{action();}catch(Exception ex){Error(ex.Message);}};line.Children.Add(button);
+        }
+        SettingsTarget.Children.Add(line);
+    }
+    void Choice(string title,string[] labels,int selected,Action<int> changed,bool left=false,string icon="stack")
+    {
+        bool basic=pane.StartsWith("basic");
+        if(!basic)Label(title);
+        var combo=new ComboBox{ItemsSource=labels,SelectedIndex=selected,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=33,MaxDropDownHeight=300};
+        if(left)combo.FlowDirection=FlowDirection.LeftToRight;
+        combo.SelectionChanged+=(_,_)=>{if(combo.SelectedIndex>=0){changed(combo.SelectedIndex);Shell.Focus();}};
+        if(!basic){SettingsTarget.Children.Add(combo);return;}
+        var row=new Grid{Margin=new(2,10,2,10)};
+        row.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        row.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        row.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        row.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        var heading=new DockPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new(0,4,4,4)};
+        heading.Children.Add(new PhIcon{Kind=icon,Size=19,Foreground=Brush("#65E7B9"),Margin=new(0,0,11,0),VerticalAlignment=VerticalAlignment.Center});
+        heading.Children.Add(new TextBlock{Text=title,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
+        combo.Foreground=Brush("#65E7B9");combo.Background=Brush("#18232D");combo.BorderBrush=Brush("#2A3744");
+        System.Windows.Automation.AutomationProperties.SetName(combo,title);
+        row.Children.Add(heading);row.Children.Add(combo);
+        row.SizeChanged+=(_,e)=>{
+            if(!e.WidthChanged)return;
+            bool compact=e.NewSize.Width<475;
+            Grid.SetColumnSpan(heading,compact?2:1);
+            Grid.SetColumn(combo,compact?0:1);Grid.SetColumnSpan(combo,compact?2:1);Grid.SetRow(combo,compact?1:0);
+        };
+        SettingsTarget.Children.Add(new Border{Child=row,BorderThickness=new(0,0,0,1),BorderBrush=Brush("#2A3744")});
+    }
+    void Range(string title,double min,double max,double step,double value,Action<double> change)
+    {
+        var label=Label(title+"    "+Mpv.F(value));
+        var slider=new Slider{Minimum=min,Maximum=max,Value=value,IsSnapToTickEnabled=true,TickFrequency=step,
+            FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
+        slider.ValueChanged+=(_,_)=>{label.Text=title+"    "+Mpv.F(slider.Value);change(slider.Value);};
+        SettingsTarget.Children.Add(slider);
+    }
+    void Flag(string title,bool current,Action<bool> change)
+    {
+        var box=new CheckBox{Content=title,IsChecked=current,Style=(Style)FindResource("PreferenceSwitch")};
+        box.Click+=(_,_)=>change(box.IsChecked==true); SettingsTarget.Children.Add(box);
+    }
+    void QueuePane()
+    {
+        Pair(L("إضافة ملفات","Add files"),()=>Choose(true),L("فتح مجلد","Folder"),ChooseFolder);
+        Flag(L("تشغيل التالي تلقائيًا","Auto-play next"),prefs.Next,SetAutoNext);
+        if(details is {Paths.Length:>0} data)
+        {
+            Label(L("في القائمة","Up next")+"    "+data.Paths.Length);
+            for(int n=0;n<data.Paths.Length;n++)
+            {
+                int index=n;
+                Row($"{n+1:00}    {Path.GetFileName(data.Paths[n])}",()=>{engine?.Cmd("playlist-play-index",index.ToString());engine?.Set("pause","no");},state?.Index==index);
+            }
+            if(state is {Index:>=0} s)
+            {
+                Pair(L("تحريك لأعلى","Move up"),()=>{if(s.Index>0)engine?.Cmd("playlist-move",s.Index.ToString(),(s.Index-1).ToString());},
+                     L("إزالة من القائمة","Remove"),()=>engine?.Cmd("playlist-remove",s.Index.ToString()));
+            }
+        }
+        Label(L("متابعة المشاهدة","Continue watching"));
+        if(currentPlan!=null)
+        {
+            Row(L("تخطّي المقدمة","Skip intro"),()=>SkipSegment(false));
+            Row(L("تخطّي النهاية","Skip ending"),()=>SkipSegment(true));
+        }
+        foreach(var mark in new ProgressStore(folder).Read().Where(m=>File.Exists(m.Path)).Take(20))
+            Row(Clock(mark.Position)+"   "+Path.GetFileName(mark.Path),()=>Play(new([mark.Path],category)));
+    }
+    void TracksPane()
+    {
+        void Tracks(string title,Track[] tracks,int current,string key,bool none)
+        {
+            if(none)tracks=[new(-1,L("إيقاف","Off")),..tracks];
+            if(tracks.Length==0)return;
+            Choice(title,tracks.Select(t=>t.Label).ToArray(),Array.FindIndex(tracks,t=>t.Id==current),
+                i=>{
+                    if(key=="chapter")engine?.Set(key,tracks[i].Id.ToString());
+                    else engine?.TrackOption(key,tracks[i].Id<0?"no":tracks[i].Id.ToString());
+                });
+        }
+        Tracks(L("الصوت","Audio"),details?.Audio??[],state?.Audio??-1,"aid",true);
+        Tracks(L("الترجمة","Subtitles"),details?.Subs??[],state?.Sub??-1,"sid",true);
+        Tracks(L("ترجمة ثانية","Secondary subtitles"),details?.Subs.Where(t=>t.Id!=state?.Sub).ToArray()??[],state?.Secondary??-1,"secondary-sid",true);
+        Row(L("إضافة ترجمة خارجية","Add external subtitle"),()=>{
+            var files=Pick("Subtitles|"+string.Join(';',LocalFiles.Sub.Select(ext=>"*"+ext))+"|All files|*.*");
+            if(files.Length>0)Files(files);
+        });
+        Row(L("إضافة مسار صوتي","Add external audio"),()=>{foreach(string file in Pick())engine?.Cmd("audio-add",file,"select");});
+        Tracks(L("الفصول","Chapters"),details?.Chapters??[],state?.Chapter??-1,"chapter",false);
+        Range(L("تأخير الصوت (ث)","Audio delay (s)"),-5,5,.05,state?.AudioDelay??0,d=>engine?.TrackOption("audio-delay",Mpv.F(d)));
+        Range(L("تأخير الترجمة (ث)","Subtitle delay (s)"),-30,30,.1,state?.SubDelay??0,d=>engine?.TrackOption("sub-delay",Mpv.F(d)));
+        Pair(L("تصفير المزامنة","Reset sync"),()=>{engine?.TrackOption("audio-delay","0");engine?.TrackOption("sub-delay","0");Dispatcher.InvokeAsync(async()=>{await Task.Delay(280);if(pane=="tracks")DrawPane();});},
+            L("تبديل الترجمة","Toggle subs"),()=>engine?.Cmd("cycle","sub-visibility"));
+        Range(L("حجم الترجمة","Subtitle scale"),.5,2,.05,state?.SubScale??1,v=>engine?.Set("sub-scale",Mpv.F(v)));
+        Range(L("موضع الترجمة","Subtitle position"),0,150,1,state?.SubPos??100,v=>engine?.Set("sub-pos",Mpv.F(v)));
+        Row(L("لغة الترجمة ومظهرها","Subtitle preferences"),()=>Switch("subtitles"));
+    }
+    void ViewPane()
+    {
+        Range(L("السرعة","Speed"),.25,4,.05,state?.Speed??1,d=>engine?.Set("speed",Mpv.F(d)));
+        Pair(L("الإطار السابق","Previous frame"),()=>engine?.Cmd("frame-back-step"),L("الإطار التالي","Next frame"),()=>engine?.Cmd("frame-step"));
+        string[] aspects=["no","16:9","4:3","2.35","1:1"];
+        Choice(L("نسبة العرض","Aspect ratio"),[L("تلقائي","Auto"),"16:9","4:3","2.35:1","1:1"],Math.Max(0,Array.IndexOf(aspects,state?.Aspect)),i=>engine?.Set("video-aspect-override",aspects[i]));
+        Range(L("التكبير","Zoom"),-1,2,.05,state?.Zoom??0,d=>engine?.Set("video-zoom",Mpv.F(d)));
+        Flag(L("دائمًا في المقدمة","Always on top"),Topmost,v=>Topmost=v);
+        Row(L("المشغّل المصغر","Mini player"),Mini);
+        Row(L("مجلد لقطات الشاشة","Screenshots folder"),()=>OpenPath(Path.Combine(folder,"Screenshots")));
+        Row(TitleFor("tracks"),()=>Switch("tracks"));
+        Label("Space   ·   ← →   ·   F   ·   Esc   ·   Ctrl + O");
+    }
+}
