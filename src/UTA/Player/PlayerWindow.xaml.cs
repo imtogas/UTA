@@ -122,6 +122,7 @@ public partial class PlayerWindow : Window
         ConfigureSeek();
         SetupWorkspaceLifecycle();
         if(CanUpdate)SetupReleaseUpdates();
+        else Closed+=(_,_)=>updateStop.Cancel();
         Stage.SizeChanged+=(_,_)=>Side.Width=Math.Clamp(Stage.ActualWidth*.36,286,365);
         timer.Tick+=(_,_)=>Tick();
         Loaded+=Ready;
@@ -192,7 +193,9 @@ public partial class PlayerWindow : Window
     void Note(string s,int ms=3200)
     {
         Message.Text=s;
+        bool hidden=Notice.Visibility!=Visibility.Visible;
         Notice.Visibility=Visibility.Visible;
+        if(hidden)Reveal(Notice);
         noticeUntil=Environment.TickCount64+ms;
         Wake();
     }
@@ -313,6 +316,10 @@ public partial class PlayerWindow : Window
     void AdjustVolume(int by)
     {
         volume.Value=Math.Clamp(volume.Value+by,0,100);
+        var level=(int)Math.Round(volume.Value);
+        int bars=level/10;
+        Feedback((state?.Muted==true?L("مكتوم","Muted"):L("الصوت","Volume"))+
+            $"   {level}%   "+new string('━',bars)+new string('·',10-bars));
         Wake();
     }
     void Last()
@@ -510,6 +517,11 @@ public partial class PlayerWindow : Window
         if(mods.HasFlag(ModifierKeys.Shift)) k=key>=Key.A && key<=Key.Z?k.ToUpperInvariant():"Shift+"+k;
         if(mods.HasFlag(ModifierKeys.Control)) k="Ctrl+"+k;
         if(mods.HasFlag(ModifierKeys.Alt)) k="Alt+"+k;
+        if(k is "LEFT" or "RIGHT" && !customKeys.Contains(k))
+        {
+            JumpBy(k=="LEFT"?-5:5);
+            return;
+        }
         engine.Cmd("keypress",k);
     }
     async void OnClosing(object? sender,CancelEventArgs e)

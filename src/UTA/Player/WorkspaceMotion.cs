@@ -50,12 +50,15 @@ public partial class PlayerWindow
     internal void Reveal(FrameworkElement viewport)
     {
         if(!MotionAllowed || dismissing || ending)return;
+        // Reversing direction mid-transition should not flash back to the first frame.
+        bool interrupted=viewport.HasAnimatedProperties && viewport.Opacity<.999;
+        double start=interrupted?viewport.Opacity:.78;
         var rise=new TranslateTransform();
         viewport.RenderTransform=rise;
         var ease=new CubicEase{EasingMode=EasingMode.EaseOut};
-        var duration=TimeSpan.FromMilliseconds(185);
-        rise.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(9,0,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
-        viewport.BeginAnimation(OpacityProperty,new DoubleAnimation(.52,1,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+        var duration=TimeSpan.FromMilliseconds(155);
+        rise.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(interrupted?2:6,0,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+        viewport.BeginAnimation(OpacityProperty,new DoubleAnimation(start,1,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
     }
 
     async Task DismissWorkspace()
@@ -69,12 +72,9 @@ public partial class PlayerWindow
         {
             if(hub?.IsVisible==true)
             {
-                var shrink=new ScaleTransform();
-                hub.RenderTransformOrigin=new Point(.5,.5);
-                hub.RenderTransform=shrink;
-                var scale=new DoubleAnimation(1,.982,duration){EasingFunction=ease};
-                shrink.BeginAnimation(ScaleTransform.ScaleXProperty,scale);
-                shrink.BeginAnimation(ScaleTransform.ScaleYProperty,scale);
+                var slide=new TranslateTransform();
+                hub.RenderTransform=slide;
+                slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(0,7,duration){EasingFunction=ease});
             }
             Shell.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,duration){EasingFunction=ease});
             // No dependency on frame callbacks when the desktop is locked or obscured.

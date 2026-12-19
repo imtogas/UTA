@@ -44,7 +44,12 @@ internal sealed partial class Hub:UserControl
         Owner=player;Visibility=Visibility.Collapsed;
         arabic=language;launch=play;Background=B(navy);Foreground=Brushes.White;
         FontFamily=Owner.FontFamily;FontSize=15;
-        var layout=new DockPanel();Content=new Border{Background=B(navy),Child=layout};
+        var layout=new DockPanel();
+        var layers=new Grid();
+        layers.Children.Add(layout);
+        layers.Children.Add(toast);
+        Content=new Border{Background=B(navy),Child=layers};
+        toastTimer.Tick+=(_,_)=>DismissToast();
         var chrome=Chrome();DockPanel.SetDock(chrome,Dock.Top);layout.Children.Add(chrome);
         var nav=new ScrollViewer{Content=rail,Background=B("#131A23"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         DockPanel.SetDock(nav,Dock.Left);layout.Children.Add(nav);
@@ -70,7 +75,7 @@ internal sealed partial class Hub:UserControl
             if(ending||!dirty||!IsVisible||detail!=""||page=="sources"&&settingsGroup!=2)return;
             var offset=scroll.VerticalOffset;
             try{Reload();RestoreScroll(offset);}
-            catch(Exception e){status.Text=e.Message;AppLog.Write(db.Folder,e.Message);}
+            catch(Exception e){Notify(e.Message,true);AppLog.Write(db.Folder,e.Message);}
         };
         index=new(db,()=>Dispatcher.BeginInvoke(()=>{
             if(ending)return;
@@ -80,7 +85,7 @@ internal sealed partial class Hub:UserControl
         if(db.Options.Roots.Count>0)index.Watch();
         search.TextChanged+=(_,_)=>{filter.Stop();filter.Start();};
         filter.Tick+=(_,_)=>{filter.Stop();if(search.Text!="" && (page is "sources" or "home"||detail!="")){detail="";page="all";}Render();};
-        IsVisibleChanged+=(_,_)=>{if(!IsVisible){lastScene=null;Owner.EndEmbeddedSettings();pulse.Stop();metadataPulse.Stop();body.Children.Clear();}};
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible){DismissToast();lastScene=null;Owner.EndEmbeddedSettings();pulse.Stop();metadataPulse.Stop();body.Children.Clear();}};
         pulse.Tick+=(_,_)=>ReadCapture();
     }
     internal void Hide(){Visibility=Visibility.Collapsed;Owner.Focus();}
@@ -94,6 +99,7 @@ internal sealed partial class Hub:UserControl
     internal void Open(string? target=null)
     {
         if(target!=null){detail="";page=target;selected=null;ClearFilters();order="";}
+        DismissToast();
         ((Border)Content).Child.SetValue(FlowDirectionProperty,arabic()?FlowDirection.RightToLeft:FlowDirection.LeftToRight);
         search.ToolTip=L("ابحث بالاسم أو التصنيف أو اسم الملف","Search by title, genre or filename");
         Visibility=Visibility.Visible;rendering=true;try{Reload();}finally{rendering=false;}
@@ -152,6 +158,8 @@ internal sealed partial class Hub:UserControl
     static string? PickFile(string filter){var d=new OpenFileDialog{Filter=filter};return d.ShowDialog()==true?d.FileName:null;}
     void Go(string tab,string root="")
     {
+        if(page==tab && page!="sources" && detail=="" && rootFilter==root && !dirty && !filtered && search.Text=="" && order=="" && limit==40)
+        {scroll.ScrollToTop();return;}
         if(page!=tab||detail!=""||rootFilter!=root)Owner.Remember();
         ClearFilters();order="";selected=null;detail="";page=tab;rootFilter=root;limit=40;scroll.ScrollToTop();
         if(dirty)Reload();else Render();
@@ -170,12 +178,12 @@ internal sealed partial class Hub:UserControl
     void Render()
     {
         var scene=(page,detail,selected,page=="sources"?settingsGroup:-1);
-        if(lastScene!=scene)Owner.Reveal(scroll);
+        if(lastScene!=scene){DismissToast();Owner.Reveal(scroll);}
         lastScene=scene;
         body.MaxWidth=double.PositiveInfinity;body.HorizontalAlignment=HorizontalAlignment.Stretch;
         pulse.Stop();Owner.EndEmbeddedSettings();body.Children.Clear();RefreshRail();
         settingsNav.Visibility=page=="sources"?Visibility.Visible:Visibility.Collapsed;
-        settingsRail.Children.Clear();
+        if(page!="sources")settingsNav.ScrollToTop();
         lookupBar.Visibility=detail!="" || page is "sources" or "home"?Visibility.Collapsed:Visibility.Visible;
         metadataSectionState=null;
         if(lookupBar.Visibility==Visibility.Visible && page!="history"){MetadataStatus();metadataPulse.Start();}
@@ -191,7 +199,7 @@ internal sealed partial class Hub:UserControl
             "history"=>a.Any(f=>history.ContainsKey(f.Path)),"unwatched"=>a.Where(x=>x.Name.Part!="Extra").GroupBy(x=>x.Name.Slot).Any(g=>!g.Any(Done)),"extras"=>a.Any(f=>f.Name.Part=="Extra"),"anime" or "series" or "movies" or "local" or "unmatched"=>a[0].Kind==page,_=>true
         })).Where(a=>query=="" || MediaName.Normalize(TitleOf(a)+" "+For(a).Data?.Genres+" "+string.Join(' ',For(a).Aliases.Concat(For(a).Data?.Names??[]))).Contains(query)
             || a.Any(x=>MediaName.Normalize(Path.GetFileName(x.Path)).Contains(query))).ToList();
-        list=page switch{"new" or "library"=>list.OrderByDescending(a=>a.Max(x=>x.Added)).ToList(),"continue" or "history"=>list.OrderByDescending(Last).ToList(),_=>list.OrderBy(TitleOf).ToList()};
+        list=page switch{"new" or "library"=>list.OrderByDescending(a=>a.Max(x=>x.Added)).ToList(),"continue"=>list.OrderByDescending(LastContinue).ToList(),"history"=>list.OrderByDescending(Last).ToList(),_=>list.OrderBy(TitleOf).ToList()};
         var genres=list.SelectMany(x=>For(x).Data?.Genres.Split(" · ")??[]).Distinct().Order().ToArray();
         if(genre!="")list=list.Where(a=>For(a).Data?.Genres.Split(" · ").Contains(genre)==true).ToList();
         if(page!="history")
@@ -233,7 +241,7 @@ internal sealed partial class Hub:UserControl
             }
             body.Children.Add(Tile(empty));
         }
-        Cards(list.Take(limit));
+        Cards(list.Take(limit),resume:page=="continue");
         if(list.Count>limit)More();
     }
     void More()=>Row(Btn(L("عرض المزيد","Show more"),()=>{limit+=40;Render();}));
@@ -261,7 +269,7 @@ internal sealed partial class Hub:UserControl
             PosterHover(b);
             if(resume)
             {
-                var current=a.Where(CanContinue).MaxBy(f=>View(f)?.Last)??a[0];
+                if(ResumeTarget(a,View) is not {} current)continue;
                 row.Children.Add(ResumeCard(a,current,b));
                 continue;
             }

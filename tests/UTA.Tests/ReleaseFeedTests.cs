@@ -24,6 +24,30 @@ public static class ReleaseFeedTests
         Assert.Equal("تحديث المكتبة",ReleaseFeed.Parse(release,new Version(1,8,2))!.Notes);
         Assert.True(ReleaseFeed.Parse(release,new Version(1,8,3))==null,"skip installed version");
     }
+    [Test]
+    public static void Download_progress_completes_only_after_integrity_check()
+    {
+        var bytes=new byte[200000];
+        var digest=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        var offer=new ReleaseOffer(new Version(2,0,1),1,bytes.Length,digest,"");
+        List<long> seen=[];
+        void Copy(ReleaseOffer expected,CancellationToken stop=default)
+        {
+            seen.Clear();
+            using var input=new MemoryStream(bytes);
+            ReleaseFeed.CopyVerified(expected,input,Stream.Null,stop,seen.Add).GetAwaiter().GetResult();
+        }
+        Copy(offer);
+        Assert.True(seen.Count>=2 && seen[0]>0 && seen[^1]==bytes.Length && seen.SequenceEqual(seen.Order()),"Progress");
+        foreach(var bad in new[]{offer with{Bytes=bytes.Length-1},offer with{Bytes=bytes.Length+1},offer with{Digest=new string('0',64)}})
+        {
+            try{Copy(bad);throw new Exception("Accepted invalid payload");}
+            catch(InvalidDataException){Assert.True(!seen.Contains(bad.Bytes),"False completion");}
+        }
+        try{Copy(offer,new CancellationToken(true));throw new Exception("Ignored cancellation");}
+        catch(OperationCanceledException){}
+    }
+
     static ReleaseOffer? Offer(string tag="v1.8.1",bool draft=false,bool prerelease=false,
         string name="UTA-1.8.1-Setup.exe",string? digest=null,long size=100)
     {

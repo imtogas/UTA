@@ -10,7 +10,7 @@ internal sealed partial class Hub
     Grid ResumeCard(Asset[] title,Asset file,Border poster)
     {
         poster.Width=92;poster.Height=138;poster.Margin=new(0,0,9,0);
-        var layout=new DockPanel{Width=352};
+        var layout=new DockPanel{Width=364};
         layout.Children.Add(poster);
         var copy=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         var heading=T(TitleOf(title),17,"#F5F8FC",true);
@@ -19,10 +19,16 @@ internal sealed partial class Hub
         copy.Children.Add(heading);
         copy.Children.Add(T(file.Name.Episode>0?EpisodeLabel(file):Label(file.Kind),14,muted));
         var view=View(file);
-        if(view?.Duration>0)copy.Children.Add(WatchLine(view.Seconds/view.Duration));
+        if(view is {Duration:>0,Seconds:>0})
+        {
+            double fraction=Math.Clamp(view.Seconds/view.Duration,0,1);
+            int minutes=(int)Math.Ceiling(Math.Max(0,view.Duration-view.Seconds)/60);
+            copy.Children.Add(WatchLine(fraction));
+            copy.Children.Add(T($"{Math.Floor(fraction*100)}%   ·   "+L($"متبقي {minutes} د",$"{minutes} min left"),12,muted));
+        }
         var caption=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(8,7,0,0)};
         caption.Children.Add(new PhIcon{Kind="play",Size=17,Foreground=B(mint),VerticalAlignment=VerticalAlignment.Center});
-        caption.Children.Add(T(L("أكمل المشاهدة","Continue watching"),14,mint,true));
+        caption.Children.Add(T(view?.Seconds>0?L("أكمل المشاهدة","Continue watching"):L("شغّل الحلقة التالية","Play next episode"),14,mint,true));
         copy.Children.Add(caption);layout.Children.Add(copy);
         var tile=new Grid{Margin=new(4,6,10,8)};
         var start=Btn(layout,()=>Play(title,file,true));start.Margin=new(0);start.Padding=new(12);

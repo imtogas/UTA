@@ -27,6 +27,7 @@ internal sealed class Work
     public FetchIssue Issue{get;set;}
     public DateTime RetryAt{get;set;}
     public int Failures{get;set;}
+    public bool PosterOnly{get;set;}
     public bool RefreshRequested{get;set;}
 }
 internal sealed record Viewed(double Seconds,double Duration,bool Done,DateTime Last,bool ContinueHidden=false);

@@ -61,7 +61,7 @@ internal static class ReleaseFeed
         return Parse(json.RootElement,Version.Parse(AppInfo.Version.Split('-')[0]));
     }
 
-    internal static async Task Download(ReleaseOffer offer,Stream destination,CancellationToken stop)
+    internal static async Task Download(ReleaseOffer offer,Stream destination,CancellationToken stop,Action<long>? progress=null)
     {
         using var request=Request($"assets/{offer.Asset}",true);
         using var first=await Api.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,stop);
@@ -72,17 +72,26 @@ internal static class ReleaseFeed
             throw new InvalidDataException("Unexpected redirect.");
         using var redirect=location==null?null:await Api.GetAsync(location,HttpCompletionOption.ResponseHeadersRead,stop);
         using var source=await (redirect??first).EnsureSuccessStatusCode().Content.ReadAsStreamAsync(stop);
+        await CopyVerified(offer,source,destination,stop,progress).ConfigureAwait(false);
+    }
+
+    internal static async Task CopyVerified(ReleaseOffer offer,Stream source,Stream destination,CancellationToken stop,Action<long>? progress)
+    {
+        long lastReport=Environment.TickCount64-120;
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer=new byte[81920];
         long bytes=0;
         int n;
-        while((n=await source.ReadAsync(buffer,stop))>0)
+        while((n=await source.ReadAsync(buffer,stop).ConfigureAwait(false))>0)
         {
             if((bytes+=n)>offer.Bytes)throw new InvalidDataException("Unexpected size.");
             hash.AppendData(buffer,0,n);
-            await destination.WriteAsync(buffer.AsMemory(0,n),stop);
+            await destination.WriteAsync(buffer.AsMemory(0,n),stop).ConfigureAwait(false);
+            long now=Environment.TickCount64;
+            if(bytes<offer.Bytes && now-lastReport>=100){progress?.Invoke(bytes);lastReport=now;}
         }
         if(bytes!=offer.Bytes||!Convert.ToHexString(hash.GetHashAndReset()).Equals(offer.Digest,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Installer integrity check failed.");
+        progress?.Invoke(bytes);
     }
 }

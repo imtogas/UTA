@@ -62,10 +62,10 @@ public partial class PlayerWindow
         volume.ValueChanged+=(_,_)=>{ if(!syncing){prefs.Volume=volume.Value; engine?.Set("volume",Mpv.F(volume.Value));}};
         Sound.Children.Add(volume);
         Btn(Buttons,"skip-back",L("السابق","Previous"),()=>Step(-1));
-        Btn(Buttons,"arrow-counter-clockwise",L("رجوع 10 ثوانٍ","Back 10 s"),()=>engine?.Cmd("seek","-10","relative+exact"));
+        Btn(Buttons,"arrow-counter-clockwise",L("رجوع 10 ثوانٍ","Back 10 s"),()=>JumpBy(-10));
         var main=Btn(Buttons,"play",L("تشغيل أو إيقاف","Play or pause")+"   Space",Toggle,null,true);
         main.Padding=new(14,10,14,10);main.Margin=new(9,0,9,0);play=(PhIcon)main.Content;
-        Btn(Buttons,"arrow-clockwise",L("تقديم 10 ثوانٍ","Forward 10 s"),()=>engine?.Cmd("seek","10","relative+exact"));
+        Btn(Buttons,"arrow-clockwise",L("تقديم 10 ثوانٍ","Forward 10 s"),()=>JumpBy(10));
         Btn(Buttons,"skip-forward",L("التالي","Next"),()=>Step(1));
         speed=new Button{Content="1×",Style=(Style)FindResource("Bare"),ToolTip=TitleFor("view"),Focusable=false};
         speed.Click+=(_,_)=>Switch("view");Views.Children.Add(speed);
@@ -78,8 +78,7 @@ public partial class PlayerWindow
         if(state==null || details==null)return;
         int i=state.Index+delta;
         if(i<0 || i>=details.Paths.Length) return;
-        engine?.Cmd("playlist-play-index",i.ToString());
-        engine?.Set("pause","no");
+        engine?.Send(m=>{m.Command("playlist-play-index",i.ToString());m.Set("pause","no");});
     }
     string TitleFor(string page)=>page switch
     {

@@ -34,7 +34,11 @@ internal sealed partial class Hub
     readonly DispatcherTimer pulse=new(){Interval=TimeSpan.FromSeconds(3)};
     TextBlock? captureState,lastClip;
     string? clip;
-    void RestoreScroll(double value)=>Dispatcher.BeginInvoke(()=>scroll.ScrollToVerticalOffset(value),DispatcherPriority.Loaded);
+    void RestoreScroll(double value)
+    {
+        var scene=lastScene;
+        Dispatcher.BeginInvoke(()=>{if(scene==lastScene)scroll.ScrollToVerticalOffset(value);},DispatcherPriority.Loaded);
+    }
     internal void Back()
     {
         if(detail!=""){detail="";selected=null;limit=listLimit;Render();RestoreScroll(previous);}

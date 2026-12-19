@@ -8,6 +8,7 @@ namespace UTA.Library;
 internal sealed partial class Hub
 {
     int settingsGroup;
+    (int,bool)? builtSettingsRail;
     void SettingsPage()
     {
         body.MaxWidth=820;body.HorizontalAlignment=HorizontalAlignment.Stretch;
@@ -17,20 +18,25 @@ internal sealed partial class Hub
             L("التصوير","Capture settings"),L("الاختصارات","Hotkeys"),L("النسخ والاستعادة","Backup & restore"),L("متقدم","Advanced")
         };
         string[] icons=["gear-six","palette","folder","image","play","sparkle","speaker-high","video-camera","keyboard","export","gear-six"];
-        for(int i=0;i<sections.Length;i++)
+        if(builtSettingsRail!=(settingsGroup,arabic()))
         {
-            int group=i;
-            bool active=i==settingsGroup;
-            var line=new StackPanel{Orientation=Orientation.Horizontal};
-            line.Children.Add(new PhIcon{Kind=icons[i],Size=16,Foreground=B(active?mint:muted),VerticalAlignment=VerticalAlignment.Center});
-            line.Children.Add(T(sections[i],13,active?mint:"#E5EAF1",active));
-            var link=Btn(line,()=>{if(settingsGroup!=group)Owner.Remember();settingsGroup=group;scroll.ScrollToTop();Render();});
-            link.Margin=new(3,2,3,2);
-            link.Background=active?B("#173B32"):Brushes.Transparent;
-            link.HorizontalAlignment=HorizontalAlignment.Stretch;
-            link.HorizontalContentAlignment=HorizontalAlignment.Left;
-            link.Padding=new(9,3,6,3);
-            settingsRail.Children.Add(link);
+            settingsRail.Children.Clear();
+            builtSettingsRail=(settingsGroup,arabic());
+            for(int i=0;i<sections.Length;i++)
+            {
+                int group=i;
+                bool active=i==settingsGroup;
+                var line=new StackPanel{Orientation=Orientation.Horizontal};
+                line.Children.Add(new PhIcon{Kind=icons[i],Size=16,Foreground=B(active?mint:muted),VerticalAlignment=VerticalAlignment.Center});
+                line.Children.Add(T(sections[i],13,active?mint:"#E5EAF1",active));
+                var link=Btn(line,()=>{if(settingsGroup==group){scroll.ScrollToTop();return;}Owner.Remember();settingsGroup=group;scroll.ScrollToTop();Render();});
+                link.Margin=new(3,2,3,2);
+                link.Background=active?B("#173B32"):Brushes.Transparent;
+                link.HorizontalAlignment=HorizontalAlignment.Stretch;
+                link.HorizontalContentAlignment=HorizontalAlignment.Left;
+                link.Padding=new(9,3,6,3);
+                settingsRail.Children.Add(link);
+            }
         }
         Say(sections[settingsGroup],26,"#F2F3F5");
         string[] notes=[
@@ -69,7 +75,7 @@ internal sealed partial class Hub
                 var points=new ComboBox{ItemsSource=new[]{50,70,80,90,95,100},Text=o.Threshold.ToString(),IsEditable=true,Width=80,Margin=new(6)};
                 points.LostKeyboardFocus+=(_,_)=>{if(int.TryParse(points.Text,out int i)&&i>=50&&i<=100){o.Threshold=i;db.Put("main",o);}};
                 Row(T(L("نسبة اكتمال المشاهدة","Watched threshold")+" %"),points);
-                if(Owner.CanUpdate)UpdateSettings();
+                if(Owner.CanUpdate||!AppInfo.IsRelease)UpdateSettings();
                 break;
             case 1:
                 Row(Btn(L("English","العربية"),()=>{Owner.Section("lang");Open();}),Btn(L("طي القائمة الجانبية أو توسيعها","Toggle sidebar"),()=>{collapsed=!collapsed;Render();}));

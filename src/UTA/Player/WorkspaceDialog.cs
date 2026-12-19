@@ -18,6 +18,11 @@ internal static class WorkspaceDialog
         if(owner?.IsVisible==true)window.Owner=owner;
         var content=new StackPanel{Margin=new(24)};
         window.Content=content;
+        if(owner is PlayerWindow player)
+        {
+            if(player.TryFindResource(typeof(Button)) is Style buttons)window.Resources[typeof(Button)]=buttons;
+            window.Loaded+=(_,_)=>player.Reveal(content);
+        }
         content.Children.Add(new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap,LineHeight=24});
         var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new(0,24,0,0)};
         content.Children.Add(actions);

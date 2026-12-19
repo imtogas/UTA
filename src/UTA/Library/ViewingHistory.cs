@@ -55,9 +55,9 @@ internal sealed partial class Hub
     readonly HashSet<string> selectedHistory=new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string,WatchEvent> history=[];
     bool CanContinue(Asset a)=>View(a) is {ContinueHidden:false} v&&(v.Seconds>0||v.Done);
-    DateTime LastContinue(Asset[] a)=>a.Where(CanContinue).Select(x=>View(x)!.Last).DefaultIfEmpty().Max();
+    DateTime LastContinue(Asset[] a)=>a.Where(x=>x.Name.Part!="Extra"&&CanContinue(x)).Select(x=>View(x)!.Last).DefaultIfEmpty().Max();
 
-    internal bool ShowRecent(string path)=>db.Get<Viewed>(path)?.ContinueHidden!=true;
+    internal bool ShowRecent(string path)=>db.Get<Viewed>(path) is not ({ContinueHidden:true} or {Done:true});
     internal void RecordViewing(string path,double time,double duration,bool complete)
     {
         if(!Path.IsPathFullyQualified(path))return;
@@ -155,7 +155,7 @@ internal sealed partial class Hub
                 resume.VerticalAlignment=VerticalAlignment.Center;Add(resume,3);
                 var menu=Btn("⋯",()=>{});menu.ToolTip=L("خيارات السجل","History options");
                 menu.VerticalAlignment=VerticalAlignment.Center;menu.FontSize=21;menu.Padding=new(9);menu.Background=Brushes.Transparent;
-                var popup=new ContextMenu{PlacementTarget=menu};
+                var popup=PopupMenu();popup.PlacementTarget=menu;
                 menu.Click+=(_,_)=>popup.IsOpen=true;
                 void Item(string title,Action apply)
                 {

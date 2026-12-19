@@ -7,8 +7,22 @@ using UTA.Ui;
 namespace UTA.Library;
 internal sealed partial class Hub
 {
-    bool InContinue(Asset[] title)=>title.Any(a=>a.Name.Part!="Extra"&&CanContinue(a))
-        && title.Where(a=>a.Name.Part!="Extra").GroupBy(a=>a.Name.Slot).Any(g=>!g.Any(Done));
+    internal static Asset? ResumeTarget(Asset[] title,Func<Asset,Viewed?> view)
+    {
+        var slots=title.Where(x=>x.Name.Part!="Extra").GroupBy(x=>x.Name.Slot).ToArray();
+        var last=slots.SelectMany(g=>g).Where(x=>view(x) is {ContinueHidden:false,Seconds:>0})
+            .MaxBy(x=>view(x)!.Last);
+        if(last==null)return null;
+        var remaining=slots.Where(g=>!g.Any(x=>view(x)?.Done==true)).ToArray();
+        var partial=remaining.SelectMany(g=>g).Where(x=>view(x) is {ContinueHidden:false,Seconds:>0})
+            .MaxBy(x=>view(x)!.Last);
+        if(partial!=null)return partial;
+        // Only offer a later episode, never a completed alternate encode or a bonus clip.
+        return slots.SkipWhile(g=>g.Key!=last.Name.Slot).Skip(1)
+            .Where(g=>!g.Any(x=>view(x)?.Done==true))
+            .SelectMany(g=>g).FirstOrDefault(x=>x.Name.Part==last.Name.Part && view(x)?.ContinueHidden!=true);
+    }
+    bool InContinue(Asset[] title)=>ResumeTarget(title,View)!=null;
 
     void RemoveTitleFromContinue(Asset[] title)=>ChangeHistory(()=>
         db.Batch(()=>{foreach(var file in title)viewing.Continue(file.Path,true);}));
@@ -20,11 +34,11 @@ internal sealed partial class Hub
     }
     ContextMenu TitleMenu(Asset[] title,bool compact=false)
     {
-        var menu=new ContextMenu{Background=B("#202630"),Foreground=Brushes.White,MinWidth=234,FontSize=14,FlowDirection=body.FlowDirection};
+        var menu=PopupMenu();
         void Add(string label,string icon,Action action)
         {
             var item=new MenuItem{Header=label,MinHeight=36,Icon=new PhIcon{Kind=icon,Size=18,Foreground=B(icon=="play"?mint:"#DCE6F0")}};
-            item.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};
+            item.Click+=(_,_)=>{try{action();}catch(Exception ex){Notify(ex.Message,true);}};
             menu.Items.Add(item);
         }
         var regular=title.Where(x=>x.Name.Part!="Extra").ToArray();
@@ -32,7 +46,7 @@ internal sealed partial class Hub
         var available=files.FirstOrDefault(x=>File.Exists(x.Path));
         if(compact)
         {
-            Add(L("أكمل المشاهدة","Continue watching"),"play",()=>Play(title,null,true));
+            Add(L("أكمل المشاهدة","Continue watching"),"play",()=>Play(title,ResumeTarget(title,View),true));
             Add(L("عرض التفاصيل","View details"),"info",()=>ShowTitle(title[0].Show));
             Add(L("إزالة من أكمل المشاهدة","Remove from Continue Watching"),"eye-slash",()=>RemoveTitleFromContinue(title));
             menu.Items.Add(new Separator());
@@ -46,7 +60,8 @@ internal sealed partial class Hub
         }
         Add(L("عرض التفاصيل","View details"),"rows",()=>ShowTitle(title[0].Show));
         Add(For(title).Favorite?L("إزالة من المفضلة","Remove from favorites"):L("إضافة إلى المفضلة","Add to favorites"),
-            "star",()=>{For(title).Favorite=!For(title).Favorite;Save(title);});
+            "star",()=>{var favorite=For(title).Favorite=!For(title).Favorite;Save(title);
+                Notify(favorite?L("أُضيف إلى المفضلة","Added to favorites"):L("أُزيل من المفضلة","Removed from favorites"));});
         menu.Items.Add(new Separator());
         if(title.Any(Metadata.Eligible))Add(L("تحديث المعلومات","Refresh metadata"),"arrows-clockwise",()=>RefreshMetadata([title[0].Show]));
         Add(L("تغيير البوستر","Change poster"),"image",()=>ChoosePoster(title));
@@ -76,12 +91,17 @@ internal sealed partial class Hub
 
     Button AttachTitleMenu(FrameworkElement target,Asset[] title,bool compact=false)
     {
-        var menu=TitleMenu(title);
-        var options=compact?TitleMenu(title,true):menu;
-        var more=Btn("⋯",()=>{options.PlacementTarget=target;options.IsOpen=true;});
+        // Build only for the card being opened. Avoid disk probes and menu trees per poster.
+        Button more=null!;
+        more=Btn("⋯",()=>OpenPopup(TitleMenu(title,compact),more));
         more.Background=B("#DC202B38");more.FontSize=17;
         more.ToolTip=L("خيارات العمل","Title options");
-        target.ContextMenu=menu;
+        target.ContextMenuOpening+=(_,e)=>{
+            e.Handled=true;
+            var menu=TitleMenu(title);
+            if(e.CursorLeft<0)OpenPopup(menu,more);
+            else {menu.PlacementTarget=target;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;menu.IsOpen=true;}
+        };
         System.Windows.Automation.AutomationProperties.SetName(more,more.ToolTip.ToString());
         return more;
     }

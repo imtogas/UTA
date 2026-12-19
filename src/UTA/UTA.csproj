@@ -19,8 +19,8 @@
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))=/_/</PathMap>
     <AssemblyName>UTA</AssemblyName>
     <RootNamespace>UTA</RootNamespace>
-    <Version Condition="'$(UtaRelease)'!='true'">2.0.0-dev.1</Version>
-    <Version Condition="'$(UtaRelease)'=='true'">2.0.0</Version>
+    <Version Condition="'$(UtaRelease)'!='true'">2.0.1-dev.2</Version>
+    <Version Condition="'$(UtaRelease)'=='true'">2.0.1</Version>
     <DefineConstants Condition="'$(UtaRelease)'=='true'">$(DefineConstants);UTA_RELEASE</DefineConstants>
     <Product>UTA</Product>
     <Title Condition="'$(UtaRelease)'!='true'">UTA Dev</Title>

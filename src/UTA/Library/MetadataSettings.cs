@@ -46,10 +46,10 @@ internal sealed partial class Hub
     {
         if(!db.Options.Online)
         {
-            status.Text=L("فعّل جلب المعلومات في الإعدادات أولًا.","Enable online metadata in Settings first.");
+            Notify(L("فعّل جلب المعلومات في الإعدادات أولًا.","Enable online metadata in Settings first."),true);
             return;
         }
-        Metadata.Refresh(db,keys);index.Fetch();Reload();
+        Metadata.Refresh(db,keys);index.Fetch();Reload();Notify(L("تمت جدولة تحديث المعلومات","Metadata refresh queued"));
     }
 
     void MetadataStatus()
@@ -66,6 +66,30 @@ internal sealed partial class Hub
         if(metadataSectionState!=null)metadataSectionState.Text=metadataState.Text;
     }
 
+    async void RefreshPosters(Button button)
+    {
+        if(!db.Options.Online){Notify(L("فعّل جلب المعلومات أولًا","Enable online metadata first"),true);return;}
+        var files=shows.Values.Select(a=>a.FirstOrDefault(Metadata.Eligible)).OfType<Asset>().ToArray();
+        button.IsEnabled=false;
+        try
+        {
+            var missing=await Task.Run(()=>{
+                var saved=db.All<Work>();
+                var keys=files.Where(a=>Metadata.MissingPoster(db,saved.GetValueOrDefault(a.Show)??new(),a))
+                    .Select(a=>a.Show).ToArray();
+                if(keys.Length>0 && db.Options.Online)Metadata.Refresh(db,keys,true);
+                return keys;
+            });
+            if(ending||!db.Options.Online)return;
+            if(missing.Length>0)index.Fetch();
+            Notify(missing.Length==0?L("الأغلفة مكتملة","No missing posters"):
+                L($"تمت جدولة {missing.Length} غلاف",$"{missing.Length} posters queued"));
+        }
+        catch(ObjectDisposedException){}
+        catch(Exception ex){Notify(ex.Message,true);}
+        finally{button.IsEnabled=true;}
+    }
+
     void MetadataControls()
     {
         metadataSectionState=T("",14,mint);
@@ -78,7 +102,9 @@ internal sealed partial class Hub
         };
         body.Children.Add(online);
         Say(L("يرسل البحث عنوان العمل إلى Kitsu أو TVmaze أو TMDB. تحفظ البيانات والصور محليًا.","Lookup sends titles to Kitsu, TVmaze or TMDB. Results and artwork are cached on this device."));
-        Row(Btn(L("تحديث معلومات المكتبة بالكامل","Refresh all metadata"),()=>RefreshMetadata(shows.Values.Where(a=>a.Any(Metadata.Eligible)).Select(a=>a[0].Show)),true));
+        Button missing=null!;
+        missing=Btn(L("جلب الأغلفة الناقصة فقط","Fetch missing posters"),()=>RefreshPosters(missing),true);
+        Row(missing,Btn(L("تحديث معلومات المكتبة بالكامل","Refresh all metadata"),()=>RefreshMetadata(shows.Values.Where(a=>a.Any(Metadata.Eligible)).Select(a=>a[0].Show))));
         Say("TMDB",18,"#FFFFFF");
         Say(L("الرمز اختياري. افتح إعدادات API في حساب TMDB، اطلب وصول API وانسخ API Read Access Token. يعمل Kitsu وTVmaze دون رمز.",
             "Optional. Open API settings in your TMDB account, request API access, then copy the API Read Access Token. Kitsu and TVmaze work without a token."));

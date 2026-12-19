@@ -94,6 +94,8 @@ internal sealed class PlayerPrefs
     public bool StartMinimized {get;set;}
     public bool StartInTray {get;set;}
     public bool AutoStartCapture {get;set;}
+    public DateTime UpdateReminderUtc {get;set;}
+    public string DeferredVersion {get;set;}="";
     public bool CheckForUpdates {get;set;}=true;
     public bool AutoEnableReplay {get;set;}
     public bool MinimizeToTray {get;set;}

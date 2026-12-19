@@ -26,8 +26,83 @@ namespace UTA.Player
         internal string ReleaseStatus {get;private set;}="";
         internal event Action? ReleaseChanged;
         readonly CancellationTokenSource updateStop=new();
-        bool updating;
+        bool updating,pendingAnnouncement;
         DateTime nextPoll;
+        internal bool Updating=>updating;
+        internal long Received {get;private set;}=-1;
+        internal bool Deferred=>Offer!=null && prefs.DeferredVersion==Offer.Version.ToString() && prefs.UpdateReminderUtc>DateTime.UtcNow;
+        internal string ReminderTime=>prefs.UpdateReminderUtc.ToLocalTime().ToString("g");
+        internal void DeferUpdate()
+        {
+            if(updating||Offer==null)return;
+            var prior=(prefs.DeferredVersion,prefs.UpdateReminderUtc);
+            prefs.DeferredVersion=Offer.Version.ToString();
+            prefs.UpdateReminderUtc=DateTime.UtcNow.AddDays(1);
+            try{if(!check)LocalFiles.Write(Preferences,prefs);}
+            catch{(prefs.DeferredVersion,prefs.UpdateReminderUtc)=prior;throw;}
+            pendingAnnouncement=false;
+            nextPoll=prefs.UpdateReminderUtc;
+            ReleaseChanged?.Invoke();
+            hub?.Notify(L("تم تأجيل التذكير لمدة 24 ساعة","Reminder postponed for 24 hours"));
+        }
+
+        int transfer;
+        Action<long> BeginTransfer()
+        {
+            int generation=++transfer;
+            Received=0;
+            ReleaseStatus=L("جارٍ التنزيل والتحقق…","Downloading and verifying…");
+            ReleaseChanged?.Invoke();
+            return bytes=>Post(()=>{
+                if(generation!=transfer||ending||!updating)return;
+                Received=bytes;
+                ReleaseChanged?.Invoke();
+            });
+        }
+
+        void FinishTransfer()
+        {
+            ++transfer;
+            updating=false;
+            Received=-1;
+            if(!ending)ReleaseChanged?.Invoke();
+        }
+
+#if !UTA_RELEASE
+        // No network, real installer path or executable payload in the Dev demonstration.
+        sealed class SampleStream(byte[] data):MemoryStream(data,false)
+        {
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer,CancellationToken stop=default)
+            {
+                await Task.Delay(80,stop).ConfigureAwait(false);
+                return await base.ReadAsync(buffer,stop).ConfigureAwait(false);
+            }
+        }
+        internal void PreviewUpdate()
+        {
+            if(updating||ending)return;
+            Offer=new(new Version(2,0,1),0,4096000,"","");
+            ReleaseStatus="";
+            ReleaseChanged?.Invoke();
+        }
+        internal async Task PreviewDownload()
+        {
+            if(updating||ending||Offer is not {Asset:0} demo)return;
+            updating=true;
+            try
+            {
+                var data=new byte[demo.Bytes];
+                var digest=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+                using var sample=new SampleStream(data);
+                await ReleaseFeed.CopyVerified(demo with{Digest=digest},sample,Stream.Null,updateStop.Token,BeginTransfer());
+                ReleaseStatus=L("اكتملت المحاكاة والتحقق. لم يتم تثبيت شيء.","Preview verified. Nothing was installed.");
+                if(hub?.ReviewingUpdate==false)hub.Notify(ReleaseStatus);
+            }
+            catch(OperationCanceledException){}
+            catch(Exception ex){ReleaseStatus=ex.Message;}
+            finally{FinishTransfer();}
+        }
+#endif
         internal ReleaseOffer? Offer {get;private set;}
 
         void SetupReleaseUpdates()
@@ -50,12 +125,20 @@ namespace UTA.Player
             {
                 ReleaseStatus=L("جارٍ فحص التحديثات…","Checking for updates…");ReleaseChanged?.Invoke();
                 var offer=await ReleaseFeed.Latest(updateStop.Token);
-                bool announce=offer!=null&&Offer!=offer;
+                bool announce=offer!=null&&(Offer!=offer||pendingAnnouncement||prefs.DeferredVersion==offer.Version.ToString() && prefs.UpdateReminderUtc<=DateTime.UtcNow);
                 Offer=offer;
                 ReleaseStatus=offer==null?L("أنت على أحدث إصدار.","Up to date."):$"UTA {offer.Version}";
-                if(!manual&&UpdatesEnabled&&announce&&IsActive&&!LibrarySuspended&&!ending&&!Library.GameMode.Busy)
-                    WorkspaceDialog.Show(this,ReleaseStatus+L(" متاح في الإعدادات ← عام."," is available in Settings → General."),prefs.Arabic,false);
-                nextPoll=DateTime.UtcNow.AddDays(1);
+                nextPoll=Deferred?prefs.UpdateReminderUtc:DateTime.UtcNow.AddDays(1);
+                if(!manual&&UpdatesEnabled&&announce&&!Deferred&&!ending)
+                {
+                    if(IsActive&&!LibrarySuspended&&!Library.GameMode.Busy && hub?.IsVisible==true)
+                    {
+                        hub.Notify(ReleaseStatus+L(" متاح الآن"," is available"),review:hub.ReviewUpdate);
+                        pendingAnnouncement=false;
+                        prefs.DeferredVersion="";
+                    }
+                    else {nextPoll=DateTime.UtcNow.AddMinutes(10);pendingAnnouncement=true;}
+                }
             }
             catch(Exception)
             {
@@ -81,13 +164,13 @@ namespace UTA.Player
             bool started=false;
             try
             {
-                ReleaseStatus=L("جارٍ التحميل والتحقق…","Downloading and verifying…");ReleaseChanged?.Invoke();
+                var progress=BeginTransfer();
                 using var timeout=CancellationTokenSource.CreateLinkedTokenSource(updateStop.Token);
                 timeout.CancelAfter(TimeSpan.FromMinutes(20));
                 Directory.CreateDirectory(UpdateFolder);
                 file=Path.Combine(UpdateFolder,$"UTA-{offer.Version}-{Guid.NewGuid():N}.exe");
                 await using(var stream=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None,81920,true))
-                    await ReleaseFeed.Download(offer,stream,timeout.Token);
+                    await ReleaseFeed.Download(offer,stream,timeout.Token,progress);
                 if(ending||LibrarySuspended||CaptureRunning()||changingTray||dismissing)
                 {ReleaseStatus=blocked;return;}
                 if(!IsActive&&!WorkspaceDialog.Show(this,L("اكتمل التحقق. هل تريد إغلاق UTA وفتح المثبّت؟","Verified. Close UTA and open Setup?"),prefs.Arabic))
@@ -104,7 +187,7 @@ namespace UTA.Player
             finally
             {
                 if(!started&&file!=null)try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
-                updating=false;if(!ending)ReleaseChanged?.Invoke();
+                FinishTransfer();
             }
         }
     }
@@ -115,30 +198,95 @@ namespace UTA.Library
     {
         void UpdateSettings()
         {
-            Say(L("تحديثات UTA","UTA updates"),16,"#F2F3F5");
+            var panel=new StackPanel();
+            var card=Tile(panel,"#18212B");
+            card.BorderBrush=B("#303E4A");card.BorderThickness=new(1);
+            card.Margin=new(6,18,6,12);
+            body.Children.Add(card);
+            var heading=new DockPanel();
+            var version=T("v"+AppInfo.Version,13,mint,true);
+            version.FlowDirection=FlowDirection.LeftToRight;
+            DockPanel.SetDock(version,Dock.Right);
+            heading.Children.Add(version);
+            heading.Children.Add(T(L("تحديثات UTA","UTA updates"),19,"#F2F5F8",true));
+            panel.Children.Add(heading);
+            var tools=new WrapPanel();
+#if UTA_RELEASE
             Toggle(L("فحص التحديثات تلقائيًا","Automatically check for updates"),Owner.UpdatesEnabled,b=>Owner.UpdatesEnabled=b);
-            Say(L("يفحص UTA إصدارات GitHub العامة بدون حساب. يبدأ التنزيل والتثبيت بموافقتك فقط.",
-                "UTA checks public GitHub releases without signing in. You choose when to download and install."));
+            panel.Children.Add(T(L("يفحص UTA الإصدارات العامة دون حساب. أنت تختار متى يبدأ التثبيت.",
+                "Checks public releases without signing in. You choose when to install."),14,muted));
             var check=Btn(L("فحص الآن","Check now"),()=>_=Owner.CheckRelease(true));
-            var forget=Btn(L("حذف الرمز القديم من الجهاز","Remove old token from this PC"),()=>{
-                try{Owner.ForgetLegacyKey();Render();}
-                catch(Exception e) when(e is IOException or UnauthorizedAccessException){Player.WorkspaceDialog.Show(Owner,e.Message,arabic(),false);}
-            });
-            forget.Visibility=Owner.HasLegacyKey?Visibility.Visible:Visibility.Collapsed;
-            var install=Btn(L("تحديث","Update"),()=>_=Owner.InstallRelease(),true);
+            if(Owner.HasLegacyKey)tools.Children.Add(Btn(L("حذف الرمز القديم من الجهاز","Remove old token from this PC"),()=>{
+                try{Owner.ForgetLegacyKey();Render();}catch(Exception ex){Notify(ex.Message,true);}
+            }));
+            var install=Btn(L("تنزيل وتثبيت","Download and install"),()=>_=Owner.InstallRelease(),true);
+#else
+            panel.Children.Add(T(L("محاكاة محلية فقط. لن يتصل البرنامج بالإنترنت أو يثبّت تحديثًا.",
+                "Local simulation only. No network request or installation."),14,muted));
+            var check=Btn(L("معاينة التحديث","Preview update"),()=>{Owner.PreviewUpdate();RestoreScroll(double.PositiveInfinity);},true);
+            var install=Btn(L("تجربة التنزيل","Simulate download"),()=>_=Owner.PreviewDownload(),true);
+#endif
+            var later=Btn(L("ذكّرني غدًا","Remind me tomorrow"),Owner.DeferUpdate);
+            var summary=T("",16,"#F2F5F8",true);
+            var notes=new StackPanel();
+            var details=new ScrollViewer{Content=notes,MaxHeight=185,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             var message=T("",14,mint);
-            var notes=T("",14,"#C9CDD4");
-            var details=new ScrollViewer{Content=notes,MaxHeight=190,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            var progress=new ProgressBar{Minimum=0,Maximum=100,Height=6,Margin=new(8,6,8,8),Foreground=B(mint),Background=B("#33414B"),BorderThickness=new(0)};
+            var reminder=T("",13,muted);
+            Player.ReleaseOffer? rendered=null;
             void Refresh()
             {
-                message.Text=Owner.ReleaseStatus;
-                notes.Text=Owner.Offer?.Notes??"";
-                details.Visibility=notes.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
-                install.Visibility=Owner.Offer==null?Visibility.Collapsed:Visibility.Visible;
+                var offer=Owner.Offer;
+                bool downloading=Owner.Received>=0 && offer!=null;
+                check.IsEnabled=install.IsEnabled=later.IsEnabled=!Owner.Updating;
+                tools.Visibility=downloading?Visibility.Collapsed:Visibility.Visible;
+                install.Visibility=summary.Visibility=offer==null?Visibility.Collapsed:Visibility.Visible;
+                later.Visibility=offer!=null&&!Owner.Deferred?Visibility.Visible:Visibility.Collapsed;
+                reminder.Visibility=Owner.Deferred&&!downloading?Visibility.Visible:Visibility.Collapsed;
+                reminder.Text=Owner.Deferred?L("موعد التذكير التالي  ","Next reminder  ")+Owner.ReminderTime:"";
+                if(rendered!=offer)
+                {
+                    rendered=offer;
+                    notes.Children.Clear();
+                    if(offer!=null)
+                    {
+                        summary.Text=$"UTA {offer.Version}   ·   {offer.Bytes/1048576d:0.0} MiB";
+                        string text=offer.Notes;
+#if !UTA_RELEASE
+                        text=L(
+                "- مؤشرات الصوت والتقديم والترجيع أثناء المشاهدة.\n- تذكّر المسارات في الحلقات التالية.\n- جلب الأغلفة الناقصة وبطاقات متابعة أوضح.",
+                "- Volume and seek feedback during playback.\n- Remember track choices across episodes.\n- Fetch missing posters and see remaining time on resume cards.");
+#endif
+                        foreach(string raw in text.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Take(60))
+                        {
+                            bool bullet=raw.StartsWith("- ")||raw.StartsWith("* ");
+                            var line=raw.TrimStart('#').Trim().Replace("**","");
+                            if(line.Length==0)continue;
+                            bullet=bullet && line.Length>2;
+                            notes.Children.Add(T(bullet?"•  "+line[2..]:line,14,raw.StartsWith('#')?mint:"#D4DDE5",raw.StartsWith('#')));
+                        }
+                        details.ScrollToTop();
+                    }
+                }
+                details.Visibility=notes.Children.Count>0?Visibility.Visible:Visibility.Collapsed;
+                progress.Visibility=downloading?Visibility.Visible:Visibility.Collapsed;
+                message.Text=downloading?L("جارٍ التنزيل والتحقق…","Downloading and verifying…"):Owner.ReleaseStatus;
+                if(downloading)
+                {
+                    progress.Value=100d*Owner.Received/offer!.Bytes;
+                    message.Text+=$"   {progress.Value:0}%   ·   {Owner.Received/1048576d:0.0} / {offer.Bytes/1048576d:0.0} MiB";
+                }
+                message.Visibility=message.Text==""||message.Text==($"UTA {offer?.Version}")?Visibility.Collapsed:Visibility.Visible;
+#if !UTA_RELEASE
+                check.Visibility=offer==null?Visibility.Visible:Visibility.Collapsed;
+#endif
             }
-            message.Loaded+=(_,_)=>{Owner.ReleaseChanged+=Refresh;Refresh();};
-            message.Unloaded+=(_,_)=>Owner.ReleaseChanged-=Refresh;
-            Row(check,forget);body.Children.Add(message);body.Children.Add(details);Row(install);
+            card.Loaded+=(_,_)=>{Owner.ReleaseChanged+=Refresh;Refresh();};
+            card.Unloaded+=(_,_)=>Owner.ReleaseChanged-=Refresh;
+            tools.Children.Add(install);tools.Children.Add(later);tools.Children.Add(check);
+            panel.Children.Add(summary);panel.Children.Add(details);panel.Children.Add(message);
+            panel.Children.Add(progress);panel.Children.Add(reminder);panel.Children.Add(tools);
+            Refresh();
         }
     }
 }

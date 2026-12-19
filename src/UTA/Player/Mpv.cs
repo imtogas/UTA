@@ -139,10 +139,12 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
             selection.Options["secondary-sid"]=m.Int("secondary-sid")>0 ? m.Get("secondary-sid") : "no";
         }
         selections.Save(selection);
+        if(key is "aid" or "sid")playing?.RememberTrack(m,current,key,value);
     });
     public void AddSubtitle(string path, bool select=true) => Send(m=>{
         if(!loaded || selection==null)return;
         m.Command("sub-add",path,select?"select":"auto");
+        if(select && m.Int("sid")>0)playing?.RememberTrack(m,current,"sid",m.Get("sid"));
         if(!selection.External.Contains(path) && !path.StartsWith(Path.GetTempPath(),StringComparison.OrdinalIgnoreCase))
         {
             selection.External.Add(path);
@@ -229,9 +231,12 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
         try
         {
             using var m = new Mpv(hwnd,config,silent);
+            long handoffUntil=0;
             while (!closing)
             {
-                if (work.TryTake(out var cmd, loaded ? 120 : 200))
+                // Pick up FILE_LOADED quickly during an episode handoff, without polling faster at idle.
+                bool handoff=!loaded && Environment.TickCount64<handoffUntil;
+                if (work.TryTake(out var cmd, handoff ? 24 : loaded ? 120 : 200))
                 {
                     try { cmd(m); refresh = true; }
                     catch (Exception ex) { error(ex.Message); }
@@ -245,6 +250,7 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
                             if (reason == 0 && loaded) { progress.Clear(current); Record(true); }
                             else if (reason == 4) error("mpv · " + Path.GetFileName(current) + " · playback error");
                             else Save();
+                            if(playlist.Length>1)handoffUntil=Environment.TickCount64+1200;
                             loaded = false;
                             refresh = true;
                             break;
@@ -261,6 +267,7 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
                                     string.Equals(m.Get($"track-list/{i}/external-filename"),ext,StringComparison.OrdinalIgnoreCase)))continue;
                                 try { m.Command("sub-add",ext,"auto"); } catch(InvalidOperationException ex){ error(ex.Message); }
                             }
+                            try{playing?.RestoreTracks(m,current,selection);}catch(Exception ex){AppLog.Write(config,ex.Message);}
                             // Primary before secondary, even if the user chose the secondary track first.
                             foreach(string key in new[]{"audio-delay","sub-delay","secondary-sub-delay","aid","sid","secondary-sid"})
                             {

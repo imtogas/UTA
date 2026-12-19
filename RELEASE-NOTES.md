@@ -1,13 +1,20 @@
-# UTA 2.0.0
+# UTA 2.0.1
 
-Windows 11 x64 · Capture & Studio, Media Player, and Media Library
+## Player
+- See volume and seek feedback while watching.
+- Remember audio and subtitle choices across episodes in your library. Per-file choices still take priority.
+- Move to the next episode with less delay.
 
-- Capture can try another graphics adapter if D3D11 initialization fails. The monitor list is available before Capture starts.
-- Library rescans now recover missing movies in nested folders while preserving viewing progress.
-- The installed app checks for public releases without a GitHub account. Read the release notes and choose when to install.
+## Library and workspace
+- Resume cards show remaining time and skip completed episodes.
+- Fetch missing posters in Settings → Metadata & artwork. Matching now checks more alternate titles.
+- Open menus on demand and navigate with lighter transitions and compact notifications.
 
-**Upgrading from 1.8.x** requires a one-time manual installation. Save your replay, finish recording and exit UTA including the Capture tray icon. Run UTA-2.0.0-Setup.exe in the existing installation folder. Portable users should extract the portable archive separately.
+## Updates
+- Review release notes and download progress, or postpone a reminder for 24 hours. These controls apply to future updates after installing 2.0.1.
 
-The installer is unsigned. Check SHA256SUMS.txt before installation. If needed, install [Microsoft Visual C++ x64](https://aka.ms/vc14/vc_redist.x64.exe). The source package includes additional upstream archives. See UPSTREAM-SOURCES.md for open review items.
+On 2.0.0, open Settings → General → UTA updates → Check now. Save your replay, finish recording and exit Capture before updating. Portable users should upgrade manually and retain UserData.
+
+The installer is unsigned. Verify SHA256SUMS.txt for manual downloads. See RELEASE-GUIDE.md for prerequisites and UPSTREAM-SOURCES.md for open review items.
 
 Capture & Studio based on Kairos by BasilForge & contributors.

@@ -21,9 +21,10 @@ internal sealed partial class Hub
             var x=from??a[0];Hide();launch([x.Path],"general",new QueuePlan(db,For(a),matcher,new(){{x.Path,x}},db.Options.Threshold));return;
         }
         var queues=active.GroupBy(x=>x.Name.Slot).Select(g=>g.OrderByDescending(x=>View(x)?.Last).First()).ToList();
+        if(from==null&&!includeHidden)from=ResumeTarget(a,View);
         from??=queues.Where(x=>(includeHidden?Started(x):CanContinue(x))&&!Done(x)).OrderByDescending(x=>View(x)?.Last).FirstOrDefault()
             ??queues.FirstOrDefault(x=>!Done(x))??queues[0];
-        if(!File.Exists(from.Path)){status.Text=L("الملف غير متاح","File offline");return;}
+        if(!File.Exists(from.Path)){Notify(L("الملف غير متاح","File offline"),true);return;}
         var files=queues.Where(x=>(x.Name.Part=="")== (from.Name.Part=="")).Select(x=>x.Name.Slot==from.Name.Slot?from:x).ToArray();
         var plan=new QueuePlan(db,For(a),matcher,files.ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase),db.Options.Threshold);
         plan.Start=Array.IndexOf(files,from);Hide();
@@ -197,8 +198,8 @@ internal sealed partial class Hub
         void Field(string name,string value,Action<string> apply)=>Row(Btn(name+"    "+value,()=>{if(Ask(name,value) is {} s){apply(s);Save(a);Edit(a);}}));
         Field(L("عنوان العرض","Display title"),w.Title,s=>w.Title=s);
         Field(L("أسماء بديلة مفصولة بفاصلة","Aliases, comma separated"),string.Join(", ",w.Aliases),s=>w.Aliases=s.Split([',','،'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).ToList());
-        Field(L("لغة الصوت","Audio languages")+"  jpn,eng",w.Audio,s=>w.Audio=s);
-        Field(L("لغة الترجمة","Subtitle languages"),w.Sub,s=>w.Sub=s);
+        Field(L("لغة الصوت","Audio languages")+"  jpn,eng",w.Audio,s=>{w.Audio=s;db.Remove<SeriesTrack>(a[0].Show+"|aid");});
+        Field(L("لغة الترجمة","Subtitle languages"),w.Sub,s=>{w.Sub=s;db.Remove<SeriesTrack>(a[0].Show+"|sid");});
         Field(L("مدة المقدمة بالثواني","Intro seconds"),w.Intro.ToString(),s=>w.Intro=Math.Clamp(int.Parse(s),0,3600));
         Field(L("مدة النهاية بالثواني","Ending seconds"),w.Ending.ToString(),s=>w.Ending=Math.Clamp(int.Parse(s),0,3600));
         Field(L("إزاحة الترقيم المطلق لكل موسم","Absolute offsets by season")+"  1=0,2=12",string.Join(",",w.Offset.Select(k=>$"{k.Key}={k.Value}")),s=>w.Offset=s.Split(',',StringSplitOptions.RemoveEmptyEntries).Select(v=>v.Split('=')).ToDictionary(x=>int.Parse(x[0]),x=>Math.Clamp(int.Parse(x[1]),0,99999)));
@@ -234,6 +235,6 @@ internal sealed partial class Hub
                 db.Put(a[0].Show,w);
             }
             Reload();if(pick==null && detail==a[0].Show)Candidates(a);
-        }catch(Exception e){if(!ending)status.Text=Description(Metadata.Classify(e));}
+        }catch(Exception e){if(!ending)Notify(Description(Metadata.Classify(e)),true);}
     }
 }

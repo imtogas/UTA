@@ -148,7 +148,7 @@ internal static class Metadata
             var cover=data["images"]?.AsArray().FirstOrDefault(x=>S(x?["type"])=="background");
             return new(S(n["name"]),names.FirstOrDefault()??"",Plain(n["summary"]),Year(n["premiered"]),S(n["rating"]?["average"]),
                 string.Join(" · ",n["genres"]!.AsArray().Select(S)),S(n["status"]),N(n["averageRuntime"]),episodes.Select(x=>x.Season).Distinct().Count(),
-                episodes.Count,S(n["image"]?["medium"]),S(cover?["resolutions"]?["original"]?["url"]),S(n["url"]),names,episodes);
+                episodes.Count,S(n["image"]?["medium"]??n["image"]?["original"]),S(cover?["resolutions"]?["original"]?["url"]),S(n["url"]),names,episodes);
         }
         string path=$"{Tmdb}/{opt.Provider}/{opt.Id}";
         var t=await Json(path+"?language=ar-SA&append_to_response=alternative_titles,translations",ct);
@@ -202,6 +202,7 @@ internal static class Metadata
     {
         w.Issue=issue;
         w.RefreshRequested=false;
+        w.PosterOnly=false;
         w.Checked=DateTime.UtcNow;
         w.RetryAt=default;
         if(issue is FetchIssue.Offline or FetchIssue.Unavailable or FetchIssue.ArtworkUnavailable)
@@ -211,12 +212,22 @@ internal static class Metadata
         }
         else w.Failures=0;
     }
-    public static void Refresh(Catalog db,IEnumerable<string> keys)
+    internal static bool MissingPoster(Catalog db,Work work,Asset file)
+    {
+        if(File.Exists(work.Poster))return false;
+        if(work.Data?.Poster is {Length:>0} url && File.Exists(ArtPath(db,url)))return false;
+        string dir=Path.GetDirectoryName(file.Path)??"";
+        return !File.Exists(Path.ChangeExtension(file.Path,".jpg")) &&
+            !File.Exists(Path.Combine(dir,"poster.jpg")) && !File.Exists(Path.Combine(dir,"folder.jpg"));
+    }
+
+    public static void Refresh(Catalog db,IEnumerable<string> keys,bool posterOnly=false)
     {
         db.Batch(()=>{
             foreach(string key in keys.Distinct())
             {
                 var w=db.For(key);
+                w.PosterOnly=posterOnly;
                 w.RefreshRequested=true;w.Checked=default;w.Failures=0;w.RetryAt=default;w.Issue=FetchIssue.None;
                 db.Put(key,w);
             }
@@ -264,7 +275,34 @@ internal static class Metadata
             string title=saved.Title!=""?saved.Title:MediaName.Display(asset.Name.Title);
             ActiveTitle=title;
             try{
-                if(saved.Issue==FetchIssue.ArtworkUnavailable && saved.Data is {} meta)await Artwork(db,asset.Show,meta,ct);
+                if(saved.PosterOnly && saved.Data is {} cached && (cached.Poster!="" || saved.Pinned!=null))
+                {
+                    string url=cached.Poster;
+                    bool found=false;
+                    if(url!="")
+                    {
+                        try{found=await Art(db,url,ct)!="";}
+                        catch(HttpRequestException ex)when(ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone){}
+                    }
+                    if(!found && saved.Pinned!=null && !GameMode.Busy)
+                    {
+                        string fresh=(await Get(saved.Pinned,ct)).Poster;
+                        if(fresh!=url)
+                        {
+                            url=fresh;
+                            found=url!="" && await Art(db,url,ct)!="";
+                        }
+                    }
+                    var problem=found?FetchIssue.None:url==""?FetchIssue.ArtworkMissing:FetchIssue.ArtworkUnavailable;
+                    var latest=db.For(asset.Show);
+                    if(latest.PosterOnly && latest.Pinned?.Id==saved.Pinned?.Id && latest.Pinned?.Provider==saved.Pinned?.Provider && latest.Data is {} data)
+                    {
+                        if(problem==FetchIssue.None)latest.Data=data with{Poster=url};
+                        SetStatus(latest,problem);
+                        db.Put(asset.Show,latest);
+                    }
+                }
+                else if(saved.Issue==FetchIssue.ArtworkUnavailable && saved.Data is {} meta)await Artwork(db,asset.Show,meta,ct);
                 else if(saved.Pinned!=null)await Assign(db,asset.Show,saved.Pinned,ct);
                 else await Identify(db,asset,title,ct);
             }
@@ -294,7 +332,11 @@ internal static class Metadata
             if(matches.Count==0 && issue is FetchIssue.None or FetchIssue.NoMatch or FetchIssue.TokenRequired)
             {
                 // One fallback query at most. Retain original candidates for manual review.
-                var alias=db.For(a.Show).Aliases.Select(MediaName.Display)
+                var known=db.For(a.Show);
+                var alias=known.Aliases.Concat(known.Data?.Names??[])
+                    .Append(a.Name.Title).Append(title.Replace("&"," and "))
+                    .Append(Regex.Replace(title,@"\band\b","&",RegexOptions.IgnoreCase))
+                    .Select(MediaName.Display)
                     .FirstOrDefault(x=>x.Length>=3 && x.Any(char.IsLetter) && MediaName.Normalize(x)!=normal);
                 if(alias!=null&&!GameMode.Busy)
                 {
@@ -304,7 +346,7 @@ internal static class Metadata
                     {
                         var extra=await Search(alias,film,ct,anime,value=>issue=value);
                         results=results.Concat(extra).DistinctBy(m=>(m.Provider,m.Id)).ToList();
-                        matches=extra.Where(m=>MatchesTitle(m,alternate,a.Name.Year)).ToList();
+                        matches=extra.Where(m=>MatchesTitle(m,alternate,a.Name.Year)||MatchesTitle(m,normal,a.Name.Year)).ToList();
                     }
                 }
             }

@@ -112,5 +112,22 @@ public partial class PlayerWindow
         }
     }
     double SeekAt(double x)=>SeekFraction(x,Seek.ActualWidth)*Seek.Maximum;
-    void JumpTo(double seconds)=>engine?.Cmd("seek",Mpv.F(seconds),"absolute+exact");
+    // mpv draws on the video surface, without resizing the WPF layout.
+    void Feedback(string text)=>engine?.Cmd("show-text",text,"850");
+    void JumpBy(int seconds)
+    {
+        if(state is not {Duration:>0} s)return;
+        engine?.Cmd("seek",seconds.ToString(System.Globalization.CultureInfo.InvariantCulture),"relative+exact");
+        SeekFeedback(s.Time,Math.Clamp(s.Time+seconds,0,s.Duration));
+    }
+    void SeekFeedback(double from,double to)
+    {
+        var diff=Math.Round(to-from);
+        if(diff!=0)Feedback($"{(diff>0?"+":"−")}{Clock(Math.Abs(diff))}   ·   {Clock(to)}");
+    }
+    void JumpTo(double seconds)
+    {
+        engine?.Cmd("seek",Mpv.F(seconds),"absolute+exact");
+        if(state!=null)SeekFeedback(state.Time,seconds);
+    }
 }

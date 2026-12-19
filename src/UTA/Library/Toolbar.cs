@@ -29,7 +29,7 @@ internal sealed partial class Hub
         }
         void Filter()
         {
-            var popup=new ContextMenu();
+            var popup=PopupMenu();
             void Choices(string title,IEnumerable<string> choices,string active,Action<string> set)
             {
                 var parent=new MenuItem{Header=title};
@@ -51,7 +51,7 @@ internal sealed partial class Hub
         }
         actions.Children.Add(Btn(L("تصفية  ﹀","Filter  ﹀"),Filter,filtered));
         actions.Children.Add(Btn(order==""?L("ترتيب  ﹀","Sort  ﹀"):Label(order),()=>{
-            var sort=new ContextMenu();
+            var sort=PopupMenu();
             foreach(var k in new[]{"","title","new","year","history"})
                 sort.Items.Add(ActionItem(k==""?L("افتراضي","Default"):Label(k),()=>order=k,k==order));
             sort.IsOpen=true;

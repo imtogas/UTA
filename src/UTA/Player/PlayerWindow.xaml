@@ -70,6 +70,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".87"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".5"/></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".58"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#65DFB2"/><Setter TargetName="Face" Property="BorderThickness" Value="1"/></Trigger>
                     </ControlTemplate.Triggers>
@@ -154,7 +155,7 @@
             <Button x:Name="PlayFollowing" Click="PlayFollowingNow" Style="{StaticResource Primary}" Padding="14,8"/>
             <Button x:Name="CancelFollowing" Click="CancelOnce"/>
         </StackPanel>
-        <Border x:Name="Notice" Background="#183334" Visibility="Collapsed" Padding="14,7">
+        <Border x:Name="Notice" HorizontalAlignment="Center" MaxWidth="620" CornerRadius="12" BorderBrush="#354B49" BorderThickness="1" Background="#1A282B" Margin="12,4" Visibility="Collapsed" Padding="16,9">
             <TextBlock x:Name="Message" Foreground="#B6F5EA" TextWrapping="Wrap" MaxHeight="68" TextAlignment="Center"/>
         </Border>
         </StackPanel>

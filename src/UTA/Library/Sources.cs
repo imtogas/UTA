@@ -11,7 +11,7 @@ internal sealed partial class Hub
     void FolderMenu(string? direct=null)
     {
         if(direct is "movies" or "series" or "anime" or "local" or "subs"){Pick(direct);return;}
-        var menu=new ContextMenu();
+        var menu=PopupMenu();
         foreach(string k in new[]{"auto","anime","movies","series","local","subs"})
         {
             var item=new MenuItem{Header=TypeLabel(k)+(k=="auto"?L("   ·   موصى به","   ·   Recommended"):"")};
@@ -29,10 +29,10 @@ internal sealed partial class Hub
     {
         var o=db.Options;
         if(o.Roots.Any(r=>r.Path.Equals(path,StringComparison.OrdinalIgnoreCase)))
-        {status.Text=L("المجلد مضاف مسبقًا","Folder already added");return;}
+        {Notify(L("المجلد مضاف مسبقًا","Folder already added"),true);return;}
         string label=Path.GetFileName(path);
         o.Roots.Add(new(path,kind,label==""?path:label));
-        db.Put("main",o);index.Watch();index.Rescan(path);index.Fetch();Reload();
+        db.Put("main",o);index.Watch();index.Rescan(path);index.Fetch();Reload();Notify(L("أُضيف المجلد وبدأت الفهرسة","Folder added to the indexing queue"));
     }
 
     void Sources()
@@ -47,11 +47,11 @@ internal sealed partial class Hub
         void Folder(Root r)
         {
             var row=new DockPanel();
-            var menu=new ContextMenu();
+            var menu=PopupMenu();
             void Option(string label,Action run)
             {
                 var item=new MenuItem{Header=label};
-                item.Click+=(_,_)=>{try{run();}catch(Exception ex){status.Text=ex.Message;}};
+                item.Click+=(_,_)=>{try{run();}catch(Exception ex){Notify(ex.Message,true);}};
                 menu.Items.Add(item);
             }
             if(r.Kind!="subs")
