@@ -23,7 +23,7 @@ internal sealed partial class Hub
         if(lastRail!=key)
         {
             lastRail=key;
-            railHighlights.Clear();
+            railMarker=null;railHighlights.Clear();
             rail.Children.Clear();
             Sidebar();
         }
@@ -57,7 +57,7 @@ internal sealed partial class Hub
     Button language=null!;
     DockPanel Chrome()
     {
-        var bar=new DockPanel{Height=48,Background=B("#131A23"),FlowDirection=FlowDirection.LeftToRight};
+        var bar=new DockPanel{Height=48,Background=B("#15171B"),FlowDirection=FlowDirection.LeftToRight};
         var controls=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(4)};
         DockPanel.SetDock(controls,Dock.Right);bar.Children.Add(controls);
         foreach(var (kind,action) in new (string,Action)[]{("minus",()=>Owner.WindowState=WindowState.Minimized),("square",Resize),("x",Owner.Close)})
@@ -74,9 +74,10 @@ internal sealed partial class Hub
         bar.Children.Add(brand);return bar;
         void Resize()=>Owner.WindowState=Owner.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
     }
+    Border? railMarker;
     void Sidebar()
     {
-        rail.Width=collapsed?54:186;rail.Margin=new(8,5,8,8);
+        rail.Width=collapsed?54:194;rail.Margin=new(8,5,8,8);
         void Group(string label)
         {
             if(!collapsed){var t=T(label,11,muted,true);t.Margin=new(15,13,0,4);rail.Children.Add(t);}
@@ -87,21 +88,41 @@ internal sealed partial class Hub
             var line=new StackPanel{Orientation=Orientation.Horizontal};
             var glyph=new PhIcon{Kind=icon,Size=19,VerticalAlignment=VerticalAlignment.Center};
             line.Children.Add(glyph);
-            var txt=T(name,14);
+            var txt=T(name,15);
             if(!collapsed){txt.Margin=new(13,0,0,0);line.Children.Add(txt);}
-            var b=Btn(line,run);b.Height=36;b.HorizontalAlignment=HorizontalAlignment.Stretch;b.Margin=new(1);b.Padding=new(13,2,8,2);
+            var b=Btn(line,run);b.Height=38;b.HorizontalAlignment=HorizontalAlignment.Stretch;b.Margin=new(1);b.Padding=new(13,2,8,2);
             b.ToolTip=name;
+            var slot=new Grid();
+            slot.Children.Add(b);
+            var indicator=new Border{Width=3,Height=18,Margin=new(5,0,5,0),CornerRadius=new(2),Background=B(mint),
+                IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Left,Visibility=Visibility.Hidden};
+            slot.Children.Add(indicator);
             void Paint()
             {
                 bool active=selectedPage?.Invoke()==true;
-                txt.Foreground=glyph.Foreground=B(active?mint:"#D7E2EC");
+                if(active && indicator.Visibility!=Visibility.Visible)
+                {
+                    indicator.Visibility=Visibility.Visible;
+                    if(b.IsLoaded && railMarker is {} old && old.IsLoaded && SystemParameters.ClientAreaAnimation)
+                    {
+                        var offset=old.TranslatePoint(new Point(),indicator).Y;
+                        var slide=new TranslateTransform();
+                        indicator.RenderTransform=slide;
+                        slide.BeginAnimation(TranslateTransform.YProperty,new System.Windows.Media.Animation.DoubleAnimation(
+                            Math.Clamp(offset,-240,240),0,TimeSpan.FromMilliseconds(175)){
+                            EasingFunction=new System.Windows.Media.Animation.CubicEase(),FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+                    }
+                    railMarker=indicator;
+                }
+                else if(!active)indicator.Visibility=Visibility.Hidden;
+                txt.Foreground=glyph.Foreground=B(active?mint:"#DBDDE2");
                 txt.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
                 b.Background=active?B("#15372F"):b.IsMouseOver?B("#232A32"):Brushes.Transparent;
             }
             railHighlights.Add(Paint);
             b.MouseEnter+=(_,_)=>Paint();
             b.MouseLeave+=(_,_)=>Paint();
-            rail.Children.Add(b);
+            rail.Children.Add(slot);
         }
         Nav("rows",L("القائمة","Menu"),()=>{collapsed=!collapsed;RefreshRail();});
         Group(L("مساحة العمل","WORKSPACE"));
@@ -113,35 +134,93 @@ internal sealed partial class Hub
         Group(L("الوسائط","MEDIA"));
         Nav("monitor-play",L("المشغّل","Player"),()=>Owner.Section("player"));
         foreach(var (key,icon) in new[]{("library","stack"),("anime","sparkle"),("movies","film-strip"),("series","video"),("favorites","star"),("history","clock-counter-clockwise")})
-            Nav(icon,Label(key),()=>Go(key),()=>page==key||key=="library"&&page is "new" or "all" or "extras" or "local" or "continue" or "unmatched" or "unwatched");
+            Nav(icon,Label(key),()=>Go(key),()=>page==key||key=="library"&&page is "new" or "all" or "extras" or "local" or "continue" or "later" or "unmatched" or "unwatched");
         Group(L("عام","GENERAL"));
         Nav("gear-six",L("الإعدادات","Settings"),()=>Go("sources"),()=>page=="sources");
         Nav("user-circle",L("عن UTA","About"),()=>Owner.Section("about"));
         Nav("sign-out",L("إنهاء ","Exit ")+AppInfo.Name,()=>Owner.Section("exit"));
     }
+    internal static string[] OrderHome(IEnumerable<string>? saved)
+    {
+        string[] keys=["capture","quick","continue","new","later"];
+        return (saved??[]).Where(keys.Contains).Concat(keys).Distinct().ToArray();
+    }
+
+    void HomeOrderControls()
+    {
+        var settings=db.Options;
+        var order=OrderHome(settings.HomeOrder);
+        Say(L("ترتيب الصفحة الرئيسية","Home layout"));
+        for(int i=0;i<order.Length;i++)
+        {
+            int index=i;
+            void Move(int direction)
+            {
+                int next=index+direction;
+                (order[index],order[next])=(order[next],order[index]);
+                settings.HomeOrder=order;
+                db.Put("main",settings);
+                Render();
+            }
+            var up=Btn("↑",()=>Move(-1));up.IsEnabled=i>0;up.ToolTip=L("لأعلى","Move up");
+            var down=Btn("↓",()=>Move(1));down.IsEnabled=i<order.Length-1;down.ToolTip=L("لأسفل","Move down");
+            string label=order[i] switch{"capture"=>L("التصوير والمونتاج","Capture & Studio"),"quick"=>L("وصول سريع","Quick actions"),_=>Label(order[i])};
+            Row(up,down,T(label));
+        }
+    }
+
     void Home()
     {
-        var banner=new DockPanel{Margin=new(4,6,4,16),FlowDirection=FlowDirection.LeftToRight};
-        banner.Children.Add(new Image{Source=new BitmapImage(new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Mark.png")),Height=50,Margin=new(6,0,10,0)});
+        var header=new DockPanel{Margin=new(6,4,5,14)};
+        var order=OrderHome(db.Options.HomeOrder);
+        var quick=new WrapPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
+        quick.Children.Add(IconAction("folder-open",L("فتح ملف","Open file"),()=>Owner.Section("file")));
+        quick.Children.Add(IconAction("stack",L("إضافة مجلد","Add folder"),()=>FolderMenu()));
+        quick.Children.Add(IconAction("scissors",L("فتح المونتاج","Open Studio"),()=>Access("studio")));
+        bool compact=order[0]=="capture"&&order[1]=="quick";
+        if(compact){DockPanel.SetDock(quick,Dock.Right);header.Children.Add(quick);}
+        var banner=new StackPanel{Orientation=Orientation.Horizontal};
+        banner.Children.Add(new Image{Source=new BitmapImage(new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Mark.png")),Height=44,Margin=new(4,0,9,0),FlowDirection=FlowDirection.LeftToRight});
         var heading=new StackPanel();
-        heading.Children.Add(T("UTA",23,"#F2F3F5",true));
-        heading.Children.Add(T("Every moment has a rhythm.",15,muted));
-        banner.Children.Add(heading);body.Children.Add(banner);
-        var capture=new StackPanel{Margin=new(6)};
-        var line=new DockPanel();
-        var controls=new WrapPanel();
-        controls.Children.Add(IconAction("film-strip",L("حفظ لقطة","Save clip"),()=>Command("save"),true));
-        controls.Children.Add(IconAction("video-camera",L("تسجيل","Record"),()=>Command("record")));
-        DockPanel.SetDock(controls,Dock.Right);line.Children.Add(controls);
-        line.Children.Add(T(L("التصوير والمونتاج","Capture & Studio"),19,"#F2F3F5",true));capture.Children.Add(line);
-        captureState=T("…",15,mint);capture.Children.Add(captureState);
-        lastClip=T("",13,muted);lastClip.Cursor=Cursors.Hand;lastClip.MouseLeftButtonUp+=(_,_)=>{if(clip!=null && File.Exists(clip))Owner.Play(new([clip]));};
-        capture.Children.Add(lastClip);body.Children.Add(Tile(capture));ReadCapture();pulse.Start();
-        Row(IconAction("folder-open",L("فتح ملف","Open file"),()=>Owner.Section("file")),
-            IconAction("stack",L("إضافة مجلد وسائط","Add media folder"),()=>FolderMenu()),
-            IconAction("scissors",L("فتح المونتاج","Open Studio"),()=>Access("studio"))).Margin=new(0,2,0,10);
-        Shelf("continue",shows.Values.Where(InContinue).OrderByDescending(LastContinue));
-        Shelf("new",shows.Values.OrderByDescending(a=>a.Max(x=>x.Added)));
+        heading.Children.Add(T(Label("home"),26,"#F2F3F5",true));
+        var motto=T("Every moment has a rhythm.",14,muted);
+        motto.FlowDirection=FlowDirection.LeftToRight;motto.Margin=new(8,0,8,4);
+        heading.Children.Add(motto);
+        banner.Children.Add(heading);header.Children.Add(banner);body.Children.Add(header);
+        if(compact)
+        {
+            void Fit()=>DockPanel.SetDock(quick,header.ActualWidth<725?Dock.Bottom:Dock.Right);
+            header.SizeChanged+=(_,_)=>Fit();
+            DockPanel.SetDock(quick,Dock.Bottom);
+        }
+        void CaptureCard()
+        {
+            var capture=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+            var line=new DockPanel();
+            var controls=new WrapPanel();
+            controls.Children.Add(IconAction("film-strip",L("حفظ لقطة","Save clip"),()=>Command("save"),true));
+            controls.Children.Add(IconAction("video-camera",L("تسجيل","Record"),()=>Command("record")));
+            DockPanel.SetDock(controls,Dock.Right);line.Children.Add(controls);
+            captureState=T("…",14,"#E1E6EB");capture.Children.Add(captureState);
+            lastClip=T("",13,muted);lastClip.Cursor=Cursors.Hand;lastClip.MouseLeftButtonUp+=(_,_)=>{if(clip!=null && File.Exists(clip))Owner.Play(new([clip]));};
+            lastClip.TextWrapping=TextWrapping.NoWrap;lastClip.TextTrimming=TextTrimming.CharacterEllipsis;
+            capture.Children.Add(lastClip);line.Children.Add(capture);
+            var status=Tile(line,"#1B1D22");status.Padding=new(12,6,10,6);body.Children.Add(status);
+            ReadCapture();pulse.Start();
+        }
+        foreach(string section in order)
+        {
+            switch(section)
+            {
+                case "capture":CaptureCard();break;
+                case "quick":
+                    if(!compact){quick.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(quick);}
+                    break;
+                case "continue":Shelf("continue",shows.Values.Where(InContinue).OrderByDescending(LastContinue));break;
+                case "new":Shelf("new",shows.Values.OrderByDescending(a=>a.Max(x=>x.Added)));break;
+                case "later":Shelf("later",shows.Values.Where(a=>For(a).Later).OrderBy(TitleOf));break;
+            }
+        }
         if(shows.Count==0)Say(L("أضف مجلد وسائط لعرض أحدث الأعمال ومتابعة المشاهدة هنا.","Add a media folder to see recent titles and continue watching here."));
     }
     static bool Running(string name)
@@ -159,6 +238,7 @@ internal sealed partial class Hub
             captureState.Text=s==null?L("التصوير متوقف   ·   الإعادة والحفظ الذكي متوقفان","Capture, Instant Replay and Smart Save are off"):
                 L("المحرك يعمل    ·    التسجيل ","Engine on    ·    Recording ")+On(s.Engine?.Recording==true)+"    ·    Instant Replay   "+(s.Engine?.BufferActive==true?TimeSpan.FromSeconds(s.Engine.BufferSeconds).ToString(@"mm\:ss"):On(false))+"    ·    Smart Save   "+(s.Voice?.Mode??"—");
             clip=s?.LastClip;
+            if(lastClip!=null)lastClip.Visibility=clip==null?Visibility.Collapsed:Visibility.Visible;
             if(lastClip!=null)lastClip.Text=L("آخر لقطة    ","Last clip    ")+(clip==null?"—":Path.GetFileName(clip));
         }catch(Exception){captureState.Text=L("تعذّر قراءة حالة الالتقاط","Capture status unavailable");}
         finally{reading=false;}
@@ -233,7 +313,8 @@ internal sealed partial class Hub
                     }finally{frames.Release();}
                 }
                 if(!tile.IsVisible)return;
-                tile.Background=new ImageBrush(image){Stretch=Stretch.UniformToFill,RelativeTransform=arabic()?new ScaleTransform(-1,1,.5,.5):Transform.Identity};
+                var art=new ImageBrush(image){Stretch=Stretch.UniformToFill,RelativeTransform=arabic()?new ScaleTransform(-1,1,.5,.5):Transform.Identity};
+                ShowArt(tile,art);
                 tile.Child=new Border{Background=B("#CE050B19"),VerticalAlignment=VerticalAlignment.Bottom,Child=T(L("صورة محلية","Local thumbnail"),11)};
             }catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}
         }

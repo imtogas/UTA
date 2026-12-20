@@ -130,7 +130,7 @@ public partial class PlayerWindow
             if(playing?.Worker is Task worker)await worker;
             if(retiring is Task release)await release;
             if(ending)return;
-            engine=null;state=null;details=null;currentPlan=null;retiring=null;if(!startupPagePending)Idle();
+            FlushPicture();engine=null;state=null;details=null;currentPlan=null;titlePicture=null;retiring=null;if(!startupPagePending)Idle();
             if(!check)LocalFiles.Write(Preferences,prefs);
         }
         catch(Exception ex){ShowFromTray();Error(ex.Message);}

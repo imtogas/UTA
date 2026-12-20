@@ -121,15 +121,16 @@ internal sealed class Recognition(Catalog db)
     {
         if(ReferenceEquals(to,from))return;
         to.Favorite|=from.Favorite;
+        to.Later|=from.Later;
         to.Aliases=to.Aliases.Concat(from.Aliases).Append(from.Title).Where(t=>t!="").Distinct().ToList();
         foreach(var kv in from.Links)to.Links.TryAdd(kv.Key,kv.Value);
         foreach(var kv in from.Offset)to.Offset.TryAdd(kv.Key,kv.Value);
         if(to.Audio=="")to.Audio=from.Audio;
         if(to.Sub=="ara,ar,eng,en")to.Sub=from.Sub;
-        if(to.Picture=="")to.Picture=from.Picture;
+        if(to.Picture==""){to.Picture=from.Picture;to.PictureSettings=from.PictureSettings?.Copy();}
         if(to.Intro==0)to.Intro=from.Intro;
         if(to.Ending==0)to.Ending=from.Ending;
-        if(to.Poster=="")to.Poster=from.Poster;
+        if(to.Poster==""&&to.PosterUrl==""){to.Poster=from.Poster;to.PosterUrl=from.PosterUrl;}
         if(to.Data==null){to.Data=from.Data;to.Pinned=from.Pinned;}
     }
     sealed record Migration(bool Done);

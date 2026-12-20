@@ -27,7 +27,7 @@ internal sealed partial class Hub:UserControl
     readonly WrapPanel lookupBar=new(){Margin=new(22,14,16,4)};
     readonly TextBlock metadataState=new(){Margin=new(5,5,8,5),Foreground=B(muted)};
     readonly TextBlock status=new(){Margin=new(14,8,14,8),TextWrapping=TextWrapping.Wrap,Foreground=B(mint)};
-    const string navy="#0E131A",panel="#19222D",mint="#65E7B9",muted="#A8B6C6";
+    const string navy="#101114",panel="#202328",mint="#65DFB2",muted="#ADB2BD";
     static SolidColorBrush B(string code)=>new((Color)ColorConverter.ConvertFromString(code));
     string L(string ar,string en)=>arabic()?ar:en;
     string page="home",detail="",rootFilter="",genre="";
@@ -51,9 +51,9 @@ internal sealed partial class Hub:UserControl
         Content=new Border{Background=B(navy),Child=layers};
         toastTimer.Tick+=(_,_)=>DismissToast();
         var chrome=Chrome();DockPanel.SetDock(chrome,Dock.Top);layout.Children.Add(chrome);
-        var nav=new ScrollViewer{Content=rail,Background=B("#131A23"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var nav=new ScrollViewer{Content=rail,Background=B("#15171B"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         DockPanel.SetDock(nav,Dock.Left);layout.Children.Add(nav);
-        settingsNav.Content=settingsRail;settingsNav.Background=B("#131A23");
+        settingsNav.Content=settingsRail;settingsNav.Background=B("#15171B");
         DockPanel.SetDock(settingsNav,Dock.Left);layout.Children.Add(settingsNav);
         var top=lookupBar;
         DockPanel.SetDock(top,Dock.Top);layout.Children.Add(top);
@@ -147,7 +147,10 @@ internal sealed partial class Hub:UserControl
     {
         var win=new Window{Owner=Owner,Title="UTA",SizeToContent=SizeToContent.Height,Width=480,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Background=B(navy),Foreground=Brushes.White,FlowDirection=body.FlowDirection,ResizeMode=ResizeMode.NoResize};
-        var p=new StackPanel{Margin=new(18)};win.Content=p;p.Children.Add(T(label,16));
+        var p=new StackPanel{Margin=new(24)};win.Content=p;win.FontFamily=Owner.FontFamily;
+        win.Resources[typeof(Button)]=Owner.FindResource(typeof(Button));
+        win.Resources[typeof(TextBox)]=Owner.FindResource(typeof(TextBox));
+        win.Loaded+=(_,_)=>Owner.Reveal(p);p.Children.Add(T(label,16));
         var text=new TextBox{Text=initial,Margin=new(5),Padding=new(9)};p.Children.Add(text);
         var ok=Btn(L("حفظ","Save"),()=>win.DialogResult=true,true);ok.IsDefault=true;p.Children.Add(ok);
         win.Loaded+=(_,_)=>{text.Focus();text.SelectAll();};
@@ -167,7 +170,7 @@ internal sealed partial class Hub:UserControl
     int listLimit=40;
     void ShowTitle(string key){if(detail!=key)Owner.Remember();previous=scroll.VerticalOffset;selected=null;detail=key;listLimit=limit;limit=40;scroll.ScrollToTop();if(dirty)Reload();else Render();}
     string Label(string kind)=>kind switch{
-        "home"=>L("الرئيسية","Home"),"continue"=>L("أكمل المشاهدة","Continue watching"),"anime"=>L("أنمي","Anime"),"movies"=>L("أفلام","Movies"),
+        "later"=>L("للمشاهدة لاحقًا","Watch later"),"home"=>L("الرئيسية","Home"),"continue"=>L("أكمل المشاهدة","Continue watching"),"anime"=>L("أنمي","Anime"),"movies"=>L("أفلام","Movies"),
         "series"=>L("مسلسلات","TV shows"),"new"=>L("أضيف مؤخرًا","Recently added"),"favorites"=>L("المفضلة","Favorites"),
         "history"=>L("سجل المشاهدة","Watch history"),"unwatched"=>L("لم أشاهده","Unwatched"),"all"=>L("كل الفيديوهات","All videos"),
         "sources"=>L("المجلدات والإعدادات","Folders & settings"),"local"=>L("فيديو محلي","Local videos"),"subs"=>L("ترجمات","Subtitles"),
@@ -195,7 +198,7 @@ internal sealed partial class Hub:UserControl
         if(page=="home"){Home();return;}
         var query=MediaName.Normalize(search.Text);
         var list=shows.Values.Where(a=>(rootFilter==""||a.Any(f=>f.Root==rootFilter)) && (page switch{
-            "favorites"=>For(a).Favorite,"continue"=>InContinue(a),
+            "later"=>For(a).Later,"favorites"=>For(a).Favorite,"continue"=>InContinue(a),
             "history"=>a.Any(f=>history.ContainsKey(f.Path)),"unwatched"=>a.Where(x=>x.Name.Part!="Extra").GroupBy(x=>x.Name.Slot).Any(g=>!g.Any(Done)),"extras"=>a.Any(f=>f.Name.Part=="Extra"),"anime" or "series" or "movies" or "local" or "unmatched"=>a[0].Kind==page,_=>true
         })).Where(a=>query=="" || MediaName.Normalize(TitleOf(a)+" "+For(a).Data?.Genres+" "+string.Join(' ',For(a).Aliases.Concat(For(a).Data?.Names??[]))).Contains(query)
             || a.Any(x=>MediaName.Normalize(Path.GetFileName(x.Path)).Contains(query))).ToList();
@@ -227,6 +230,7 @@ internal sealed partial class Hub:UserControl
                 "movies"=>L("لا توجد أفلام بعد","No movies yet"),
                 "anime"=>L("لا توجد أعمال أنمي بعد","No anime yet"),
                 "series"=>L("لا توجد مسلسلات بعد","No TV shows yet"),
+                "later"=>L("اختر المشاهدة لاحقًا من قائمة أي عمل.","Choose Watch later from any title menu."),
                 "favorites"=>L("أضف أعمالًا إلى المفضلة لتظهر هنا","Favorite a title to see it here"),
                 _=>L("لا توجد أعمال هنا بعد","Nothing here yet")};
             var empty=new StackPanel{Margin=new(16,28,16,28),HorizontalAlignment=HorizontalAlignment.Center};
@@ -254,10 +258,17 @@ internal sealed partial class Hub:UserControl
     void Cards(IEnumerable<Asset[]> list,bool horizontal=false,bool resume=false)
     {
         Panel row;
+        ScrollViewer? strip=null;
         if(horizontal)
         {
             row=new StackPanel{Orientation=Orientation.Horizontal};
-            body.Children.Add(new ScrollViewer{Content=row,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto});
+            strip=new ScrollViewer{Content=row,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+            strip.PreviewMouseWheel+=(_,e)=>{
+                if(Keyboard.Modifiers!=ModifierKeys.Shift||strip.ScrollableWidth<=0)return;
+                strip.ScrollToHorizontalOffset(strip.HorizontalOffset-e.Delta*1.6);
+                e.Handled=true;
+            };
+            body.Children.Add(strip);
         }
         else row=Row();
         foreach(var a in list)
@@ -265,30 +276,31 @@ internal sealed partial class Hub:UserControl
             var w=For(a);string title=TitleOf(a);
             var p=new StackPanel{Width=Owner.PosterWidth};
             var b=new Border{Height=Owner.PosterWidth*1.5,CornerRadius=new(10),Background=B("#23262C")};
-            LoadCover(b,a);
+            if(!resume){if(strip!=null)LoadOnApproach(b,a,strip);else LoadCover(b,a);}
             PosterHover(b);
             if(resume)
             {
                 if(ResumeTarget(a,View) is not {} current)continue;
+                if(strip!=null)LoadOnApproach(b,a,strip,current);else LoadLandscape(b,a,current);
                 row.Children.Add(ResumeCard(a,current,b));
                 continue;
             }
             p.Children.Add(b);
-            var text=T(title,15,"#FFFFFF",true);text.Height=42;text.TextTrimming=TextTrimming.CharacterEllipsis;p.Children.Add(text);
+            var text=T(title,15,"#FFFFFF",true);text.Height=22;text.TextWrapping=TextWrapping.NoWrap;text.Margin=new(3,8,3,1);text.TextTrimming=TextTrimming.CharacterEllipsis;p.Children.Add(text);
             int total=a.Where(x=>x.Name.Part!="Extra").DistinctBy(x=>x.Name.Slot).Count(),done=a.Where(x=>x.Name.Part!="Extra" && Done(x)).DistinctBy(x=>x.Name.Slot).Count();
             total=Math.Max(1,total);
             string meta=(w.Data?.Year??(a[0].Name.Year>0?a[0].Name.Year.ToString():Label(a[0].Kind)))+"   ·   "+(total>1?$"{done} / {total}":a[0].Quality)+(Metadata.Rating(w.Data?.Rating) is {} rating?"   ★ "+rating:"");
-            p.Children.Add(T(meta,12,muted));
+            var caption=T(meta,13,muted);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;caption.ToolTip=meta;caption.Margin=new(3,2,3,5);p.Children.Add(caption);
             var last=a.MaxBy(x=>View(x)?.Last)??a[0];
             var v=View(last);
             if(v?.Seconds>0 || done>0)p.Children.Add(WatchLine(v?.Duration>0?v.Seconds/v.Duration:(double)done/total));
             var btn=Btn(p,()=>ShowTitle(a[0].Show));btn.Padding=new(7);btn.Background=Brushes.Transparent;var reason=Description(w.Issue);
             if(reason!=""&&w.Poster=="")p.Children.Add(T(L("راجع بيانات العمل","Review title details"),11,muted));
             btn.ToolTip=reason==""?title:title+"\n"+reason;
-            var tile=new Grid();tile.Children.Add(btn);
+            var tile=new Grid{VerticalAlignment=VerticalAlignment.Top};tile.Children.Add(btn);
             var options=AttachTitleMenu(tile,a);
             options.VerticalAlignment=VerticalAlignment.Top;options.HorizontalAlignment=HorizontalAlignment.Right;
-            options.Margin=new(13);options.Padding=new(8,2,8,4);
+            options.Margin=new(17);options.Padding=new(8,2,8,4);
             if(w.Favorite)tile.Children.Add(new TextBlock{Text="★",FontSize=20,Foreground=B(mint),Margin=new(16),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false});
             tile.Children.Add(options);row.Children.Add(tile);
         }
@@ -296,8 +308,8 @@ internal sealed partial class Hub:UserControl
     void Hero(Asset[] a)
     {
         var w=For(a);var d=w.Data;
-        var p=new StackPanel{Margin=new(16),MaxWidth=590,HorizontalAlignment=HorizontalAlignment.Left};
-        p.Children.Add(T(TitleOf(a),32,"#FFFFFF",true));
+        var p=new StackPanel{Margin=new(14),MaxWidth=570,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center};
+        p.Children.Add(T(TitleOf(a),36,"#FFFFFF",true));
         int count=a.Where(f=>f.Name.Part!="Extra").DistinctBy(f=>f.Name.Slot).Count();
         string facts=string.Join("    ·    ",new[]{Label(a[0].Kind),count>1?count+L(" حلقة"," episodes"):"",
             d?.Year??(a[0].Name.Year>0?a[0].Name.Year.ToString():""),Metadata.Rating(d?.Rating) is {} rating?"★ "+rating:"",d?.Genres}.Where(t=>!string.IsNullOrWhiteSpace(t)));
@@ -317,15 +329,35 @@ internal sealed partial class Hub:UserControl
         actions.Children.Add(AttachTitleMenu(p,a));
         p.Children.Add(actions);
         var dock=new DockPanel();
-        var cover=new Border{Width=124,Height=186,Margin=new(10),CornerRadius=new(10),Background=B(panel)};
-        LoadCover(cover,a);
+        var cover=new Border{Width=detail==""?124:148,Height=detail==""?186:222,Margin=new(10),CornerRadius=new(10),Background=B(panel)};
         dock.Children.Add(cover);dock.Children.Add(p);
         var poster=Tile(dock,panel);
         poster.Padding=new(0);
         poster.Child=null;
-        var shade=new LinearGradientBrush(Color.FromArgb(240,12,18,26),Color.FromArgb(84,12,18,26),0);
-        poster.Child=new Border{Background=shade,CornerRadius=new(10),Padding=new(14),Child=dock,MinHeight=250};
-        LoadCover(poster,a,true);
+        var shade=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(1,.2)};
+        shade.GradientStops.Add(new(Color.FromArgb(250,16,17,20),0));
+        shade.GradientStops.Add(new(Color.FromArgb(200,16,17,20),.43));
+        shade.GradientStops.Add(new(Color.FromArgb(10,16,17,20),1));
+        var edge=new LinearGradientBrush(Color.FromArgb(0,16,17,20),Color.FromArgb(255,16,17,20),90);
+        edge.GradientStops.Insert(1,new(Color.FromArgb(0,16,17,20),.53));
+        var hero=new Grid{MinHeight=detail==""?252:320};
+        hero.Children.Add(new Border{Background=shade,CornerRadius=new(12)});
+        hero.Children.Add(new Border{Background=edge,CornerRadius=new(12)});
+        dock.Margin=new(12);hero.Children.Add(dock);
+        hero.SizeChanged+=(_,_)=>p.MaxWidth=Math.Clamp(hero.ActualWidth*.56,292,590);
+        poster.Child=hero;
+        bool hasPosterTone=false;
+        void Tint(BitmapSource image,bool fromPoster)
+        {
+            if(hasPosterTone||ArtworkTone(image) is not {} tone)return;
+            hasPosterTone=fromPoster;
+            var middle=Color.FromArgb(204,tone.R,tone.G,tone.B);
+            var start=Color.FromArgb(250,(byte)(tone.R*.6),(byte)(tone.G*.6),(byte)(tone.B*.6));
+            shade.GradientStops[0].Color=start;
+            shade.GradientStops[1].Color=middle;
+        }
+        LoadCover(cover,a,onReady:image=>Tint(image,true));
+        LoadCover(poster,a,true,onReady:image=>{cover.Visibility=Visibility.Collapsed;Tint(image,false);});
         body.Children.Add(poster);
     }
 }

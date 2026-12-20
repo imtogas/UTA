@@ -1,6 +1,6 @@
-# UTA 2.0.1 · dependency review
+# UTA 2.1.0 · dependency review
 
-2.0.1 reads public releases without a GitHub token. The change adds no runtime packages. The open items below still apply. The official source asset includes the additional archives, which GitHub's automatic repository archives omit.
+2.1.0 reads public releases without a GitHub token. The change adds no runtime packages. The open items below still apply. The official source asset includes the additional archives, which GitHub's automatic repository archives omit.
 
 The evidence below covers the 1.7.4 baseline. The private 1.8.0 build adds an opt-in updater using .NET and Windows account protection. No new third-party package was introduced. Source review remains open. The 1.8.0 installer and live update path need separate validation.
 

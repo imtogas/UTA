@@ -6,6 +6,32 @@ namespace UTA.Player;
 
 public partial class PlayerWindow
 {
+    void StyleDropdown(object sender,RoutedEventArgs e)
+    {
+        if(sender is System.Windows.Controls.ComboBox combo &&
+            combo.Template?.FindName("PART_Popup",combo) is System.Windows.Controls.Primitives.Popup popup &&
+            popup.AllowsTransparency && !popup.IsOpen)
+            popup.PopupAnimation=SystemParameters.ClientAreaAnimation?System.Windows.Controls.Primitives.PopupAnimation.Fade:
+                System.Windows.Controls.Primitives.PopupAnimation.None;
+    }
+    void SlideSwitch(object sender,RoutedEventArgs e)
+    {
+        if(sender is not System.Windows.Controls.CheckBox box || !box.IsLoaded || !MotionAllowed ||
+            box.Template.FindName("SwitchKnob",box) is not FrameworkElement knob)return;
+        var offset=new TranslateTransform();
+        knob.RenderTransform=offset;
+        offset.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(box.IsChecked==true?-16:16,0,
+            TimeSpan.FromMilliseconds(145)){EasingFunction=new CubicEase(),FillBehavior=FillBehavior.Stop});
+    }
+    void PressFace(object sender,System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if(!MotionAllowed||sender is not System.Windows.Controls.Button button||
+            button.Template.FindName("Face",button) is not FrameworkElement face)return;
+        var transform=new TranslateTransform();
+        face.RenderTransform=transform;
+        transform.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(0,1.5,TimeSpan.FromMilliseconds(65))
+            {AutoReverse=true,FillBehavior=FillBehavior.Stop});
+    }
     bool dismissing;
     bool fadingControls;
     void RevealControls()
@@ -16,7 +42,7 @@ public partial class PlayerWindow
         {
             double from=bar.IsVisible?bar.Opacity:0;
             bar.BeginAnimation(OpacityProperty,MotionAllowed&&VideoActive?
-                new DoubleAnimation(from,1,TimeSpan.FromMilliseconds(115)){FillBehavior=FillBehavior.Stop}:null);
+                new DoubleAnimation(from,1,TimeSpan.FromMilliseconds(125)){FillBehavior=FillBehavior.Stop}:null);
         }
     }
 
@@ -29,6 +55,7 @@ public partial class PlayerWindow
             TopBar.Visibility=Transport.Visibility=Visibility.Collapsed;
             TopBar.BeginAnimation(OpacityProperty,null);
             Transport.BeginAnimation(OpacityProperty,null);
+            SyncChrome();
         }
         if(!inside||!MotionAllowed){Collapse();return;}
         if(fadingControls)return;
@@ -56,7 +83,7 @@ public partial class PlayerWindow
         var rise=new TranslateTransform();
         viewport.RenderTransform=rise;
         var ease=new CubicEase{EasingMode=EasingMode.EaseOut};
-        var duration=TimeSpan.FromMilliseconds(155);
+        var duration=TimeSpan.FromMilliseconds(175);
         rise.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(interrupted?2:6,0,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
         viewport.BeginAnimation(OpacityProperty,new DoubleAnimation(start,1,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
     }

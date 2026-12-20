@@ -27,6 +27,26 @@ internal sealed record SeriesTrack(string Language,string Title,bool External,bo
 
 internal sealed record QueuePlan(Catalog Db,Work Work,Matcher Match,Dictionary<string,Asset> Files,int Threshold)
 {
+    public Picture ResolvePicture(Picture defaults)
+    {
+        if(Work.PictureSettings is {} saved)return saved.Copy();
+        var result=defaults.Copy();
+        if(Work.Picture=="Cinema")return result.Select("Cinema");
+        if(Picture.Presets.Contains(Work.Picture))result.Preset=Work.Picture;
+        return result;
+    }
+    public void StorePicture(Picture? picture)
+    {
+        var key=Files.Values.First().Show;
+        Db.Batch(()=>{
+            var current=Db.For(key);
+            current.Picture=picture?.Preset??"";
+            current.PictureSettings=picture?.Copy();
+            Db.Put(key,current);
+        });
+        Work.Picture=picture?.Preset??"";
+        Work.PictureSettings=picture?.Copy();
+    }
     public string SubtitlePriority{get;set;}="ara,ar,eng,en";
     public string AudioPriority{get;set;}="";
     public int Start{get;set;}

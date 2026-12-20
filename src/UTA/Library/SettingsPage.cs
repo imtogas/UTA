@@ -31,14 +31,14 @@ internal sealed partial class Hub
                 line.Children.Add(T(sections[i],13,active?mint:"#E5EAF1",active));
                 var link=Btn(line,()=>{if(settingsGroup==group){scroll.ScrollToTop();return;}Owner.Remember();settingsGroup=group;scroll.ScrollToTop();Render();});
                 link.Margin=new(3,2,3,2);
-                link.Background=active?B("#173B32"):Brushes.Transparent;
+                link.Background=active?B("#183A32"):Brushes.Transparent;
                 link.HorizontalAlignment=HorizontalAlignment.Stretch;
                 link.HorizontalContentAlignment=HorizontalAlignment.Left;
                 link.Padding=new(9,3,6,3);
                 settingsRail.Children.Add(link);
             }
         }
-        Say(sections[settingsGroup],26,"#F2F3F5");
+        Say(sections[settingsGroup],28,"#F2F3F5");
         string[] notes=[
             L("تحكّم بما يحدث عند تسجيل الدخول وإغلاق النافذة.","Choose how UTA opens and runs in the background."),
             L("اختر اللغة وحجم البطاقات وشكل القائمة.","Choose the language, navigation and poster size."),"",
@@ -82,6 +82,7 @@ internal sealed partial class Hub
                 var sizes=new ComboBox{ItemsSource=new[]{115,150,180},SelectedItem=Owner.PosterWidth,MinWidth=110,Margin=new(6)};
                 sizes.SelectionChanged+=(_,_)=>{if(sizes.SelectedItem is int size)Owner.PosterWidth=size;};
                 Row(T(L("عرض البوستر","Poster width")),sizes);
+                HomeOrderControls();
                 break;
             case 2: Sources();break;
             case 3: MetadataControls();break;
@@ -103,6 +104,7 @@ internal sealed partial class Hub
                 break;
             case 8:
                 Row(Btn(L("اختصارات التصوير","Capture hotkeys"),()=>Access("hotkeys"),true));
+                Say(L("Ctrl+J   ·   تبديل جودة Anime4K أثناء المشاهدة","Ctrl+J   ·   Cycle Anime4K quality during playback"));
                 Say(L("يمكن تحرير اختصارات MPV في ملف input.conf من الإعدادات المتقدمة.","Edit MPV shortcuts through input.conf under Advanced."));
                 break;
             case 9: BackupSettings();break;
@@ -124,6 +126,7 @@ internal sealed partial class Hub
             try{apply(toggle.IsChecked==true);}
             catch(Exception ex){toggle.IsChecked=value;Player.WorkspaceDialog.Show(Owner,ex.Message,arabic(),false);}
         };
-        body.Children.Add(toggle);
+        var row=new Border{Child=toggle,Background=B("#1C1F24"),Padding=new(6,1,6,1),CornerRadius=new(8),Margin=new(6,2,6,2)};
+        body.Children.Add(row);
     }
 }

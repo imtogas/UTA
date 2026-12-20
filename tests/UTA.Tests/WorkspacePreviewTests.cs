@@ -32,6 +32,13 @@ public static class WorkspacePreviewTests
 #pragma warning disable WPF0001
         app.ThemeMode=ThemeMode.Dark;
 #pragma warning restore WPF0001
+        var fixtures=Environment.GetEnvironmentVariable("UTA_PLAYER_FIXTURES");
+        if(fixtures!=null)
+        {
+            Directory.CreateDirectory(LocalFiles.Root);
+            File.WriteAllText(Path.Combine(LocalFiles.Root,"mpv.conf"),"ao=null\nmute=yes\n");
+            LocalFiles.Write(Path.Combine(LocalFiles.Root,"preferences.json"),new PlayerPrefs{Mute=true,Volume=0});
+        }
         var w=new PlayerWindow(["--library"]){WindowStartupLocation=WindowStartupLocation.Manual,
             Left=-10000,Top=-10000,Width=1100,Height=755,ShowActivated=false,ShowInTaskbar=false};
         Directory.CreateDirectory(output);
@@ -73,6 +80,103 @@ public static class WorkspacePreviewTests
         hub.ReviewUpdate();Shot("compact");
         hub.Notify("Library refresh queued");
         Shot("notice");
+        w.Width=1100;w.Height=760;
+        string root=Path.Combine(LocalFiles.Root,"Example");
+        var path=Path.Combine(root,"Night Sky S01E01.mkv");
+        using(var db=new Catalog(LocalFiles.Root))
+        {
+            Directory.CreateDirectory(root);
+            db.Put("main",new Options{Roots=[new(root,"auto","Demo")],Automatic=false,Pause=true,HideSpoilers=false});
+            string[] names=["Night Sky","Drift","The Crossing","Harbor","Station","Solstice"];
+            for(int i=0;i<names.Length;i++)
+            {
+                var name=names[i];
+                var art=Metadata.ArtPath(db,name);
+                Directory.CreateDirectory(Path.GetDirectoryName(art)!);
+                var visual=new DrawingVisual();
+                using(var dc=visual.RenderOpen())
+                {
+                    Color[] tones=[Colors.Coral,Colors.SteelBlue,Colors.DarkCyan,Colors.SlateBlue,Colors.Peru,Colors.IndianRed];
+                    dc.DrawRectangle(new LinearGradientBrush(Colors.MidnightBlue,tones[i],76),null,new Rect(0,0,800,450));
+                    dc.DrawEllipse(Brushes.PeachPuff,null,new Point(580,180),67,67);
+                    dc.DrawGeometry(Brushes.MidnightBlue,null,Geometry.Parse("M0,340 L170,280 320,365 500,260 650,320 800,230 800,450 0,450 Z"));
+                }
+                var artBmp=new RenderTargetBitmap(800,450,96,96,PixelFormats.Pbgra32);
+                artBmp.Render(visual);
+                var jpeg=new JpegBitmapEncoder();jpeg.Frames.Add(BitmapFrame.Create(artBmp));
+                using(var stream=File.Create(art))jpeg.Save(stream);
+                for(int n=1;n<=3;n++)
+                {
+                    string item=Path.Combine(root,$"{name} S01E{n:00}.mkv");
+                    var file=new Asset(item,root,"series",1,1,DateTime.UtcNow,MediaName.Parse(item,"series"));
+                    db.Put(item,file);
+                    if(i<3&&n==1)new ViewingHistory(db,root).Log(item,300+i*205,1440,false);
+                    db.Put(file.Show,new Work{Title=name,Later=i==0,Data=new Meta(name,"","A late-night radio signal brings two strangers together above the city.","2026","","","",24,1,3,name,name,"",[],
+                        [new(1,1,"The Signal",24,name,""),new(1,2,"Above the City",24,name,""),new(1,3,"A New Frequency",24,name,"")])});
+                }
+            }
+        }
+        w.Width=1360;w.Height=900;
+        hub.Open("home");Shot("home22");
+        hub.Open("later");Shot("later22");
+        hub.Episodes(path);Shot("details22");
+        hub.Open("history");Shot("history22");
+        hub.Open("sources");Shot("settings22");
+        w.Section("player");Shot("player22");
+        w.Section("player-settings basic-video");Shot("quality22");
+        w.Section("player");
+        // Exercise the actual layer reparenting offscreen without activating the display.
+        w.UpdateLayout();
+        var before=w.Shell.ActualWidth;
+        Assert.Equal(before,w.Screen.ActualWidth,"Full width before opening overlays");
+        if(fixtures!=null)
+        {
+            w.Play(new([Path.Combine(fixtures,"sample.mkv")]));
+            for(int n=0;n<70&&w.Seek.Value<=0;n++)Pump(75);
+            Assert.True(w.VideoActive&&w.Seek.Maximum>1&&w.Seek.Value>0,"Real video plays");
+        }
+        else {w.Host.Visibility=Visibility.Visible;w.Landing.Visibility=Visibility.Collapsed;}
+        var startTime=w.Seek.Value;
+        for(int cycle=0;cycle<2;cycle++)
+        {
+            w.FloatChrome(true);Pump(85);
+            var surface=w.Host.Child!.Controls[0];
+            var frame=surface.RectangleToScreen(surface.ClientRectangle);
+            w.Section("player-settings tracks");Pump(85);
+            var layers=w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>().ToArray();
+            Assert.Equal(3,layers.Length);
+            foreach(var layer in layers)
+            {
+                // Never place visible test controls on the user's desktop.
+                layer.Child.Opacity=0;layer.Child.IsHitTestVisible=false;
+                layer.IsOpen=true;
+                layer.Child.UpdateLayout();
+                Assert.True(layer.Child.RenderSize.Width>0 && layer.Child.RenderSize.Height>0,"Layer has content");
+            }
+            Assert.Equal(before,w.Host.ActualWidth,"Native host width");
+            Assert.Equal(w.Shell.ActualHeight,w.Host.ActualHeight,"Native host height");
+            Assert.True(w.Screen.ActualWidth==before&&w.Screen.ActualHeight==w.Shell.ActualHeight,"Tracks must not resize video");
+            w.Section("player-settings image");Pump(85);
+            Assert.True(w.Screen.ActualWidth==before&&w.Screen.ActualHeight==w.Shell.ActualHeight,"Quality must not resize video");
+            Assert.Equal(frame,surface.RectangleToScreen(surface.ClientRectangle),"MPV surface unchanged during menu navigation");
+            foreach(var layer in layers){layer.IsOpen=false;layer.Child.Opacity=1;layer.Child.IsHitTestVisible=true;}
+            w.Section("player");w.FloatChrome(false);Pump(85);
+            Assert.True(!w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>().Any(),"Overlay cleanup");
+            Assert.True(w.Shell.Children.IndexOf(w.Transport)<w.Shell.Children.IndexOf(hub),"Library above restored controls");
+            Assert.True(w.TopBar.Parent==w.Shell&&w.Transport.Parent==w.Shell&&w.Screen.ActualWidth==before,"Controls restored");
+        }
+        if(fixtures!=null)
+        {
+            Pump(350);
+            Assert.True(w.Seek.Value>startTime,"Playback progressed while switching layers");
+            w.Navigate("home");
+            for(int n=0;n<80&&w.VideoActive;n++)Pump(50);
+            Assert.True(!w.VideoActive,"Released MPV on return");
+        }
+        else {w.Host.Visibility=Visibility.Collapsed;w.Landing.Visibility=Visibility.Visible;}
+        w.Section("lang");w.Width=790;w.Height=600;
+        hub.Open("home");Shot("home22-ar");
+        hub.Open("library");hub.Episodes(path);Shot("details22-ar");
         w.Close();Pump(400);app.Shutdown();
     }
 }

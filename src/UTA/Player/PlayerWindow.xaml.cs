@@ -67,6 +67,9 @@ public partial class PlayerWindow : Window
             Directory.CreateDirectory(Path.Combine(folder,d));
         prefs=LocalFiles.Read<PlayerPrefs>(Preferences);
         InitializeComponent();
+        WireChrome();
+        Rhythm.Source=RhythmArtwork();
+        Landing.IsVisibleChanged+=(_,_)=>{if(Landing.IsVisible)Reveal(Welcome);};
         Title=AppInfo.Name+" Player";
         if(AppInfo.IsRelease&&DevLabel.Parent is FrameworkElement badge)badge.Visibility=Visibility.Collapsed;
         if(check){ ShowActivated=false; ShowInTaskbar=false; WindowStartupLocation=WindowStartupLocation.Manual; Left=100; Top=100; Opacity=0; IsHitTestVisible=false; }
@@ -120,11 +123,13 @@ public partial class PlayerWindow : Window
         Host.GotKeyboardFocus+=(_,_)=>Keyboard.Focus(Shell);
         Shell.Focusable=true;
         ConfigureSeek();
+        pictureSave.Tick+=(_,_)=>FlushPicture();
         SetupWorkspaceLifecycle();
         if(CanUpdate)SetupReleaseUpdates();
         else Closed+=(_,_)=>updateStop.Cancel();
         Stage.SizeChanged+=(_,_)=>Side.Width=Math.Clamp(Stage.ActualWidth*.36,286,365);
         timer.Tick+=(_,_)=>Tick();
+        ContentRendered+=(_,_)=>{if(hub?.IsVisible==true)Reveal(hub);else if(!videoActive)Reveal(Landing);};
         Loaded+=Ready;
         void Ready(object sender,RoutedEventArgs e)
         {
@@ -166,6 +171,7 @@ public partial class PlayerWindow : Window
         Landing.Visibility=Visibility.Collapsed;
         if(engine!=null)return;
         videoActive=true;
+        if(full)FloatChrome(true);
         Host.UpdateLayout();
         customKeys.Clear();
         string bindings=Path.Combine(folder,"input.conf");
@@ -179,7 +185,7 @@ public partial class PlayerWindow : Window
         engine.Inspecting=pane is "info" or "list" or "tracks";
         engine.Start();
         ApplyPlayback();
-        if(prefs.Pictures.ContainsKey(category)) ApplyPicture();
+        if(titlePicture!=null||prefs.Pictures.ContainsKey(category)) ApplyPicture();
     }
     void Error(string s)
     {
@@ -205,6 +211,7 @@ public partial class PlayerWindow : Window
         RevealControls();
         TopBar.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         Transport.Visibility=Visibility.Visible;
+        if(floating)SyncChrome();
         surface.HidePointer(false);
     }
     void Tick()
@@ -217,6 +224,7 @@ public partial class PlayerWindow : Window
             state=null;
             Idle();
         }
+        if(floating)SyncChrome();
         if(state?.Path is not {Length:>0})return;
         var pos=Forms.Cursor.Position;
         var local=PointFromScreen(new Point(pos.X,pos.Y));
@@ -235,12 +243,13 @@ public partial class PlayerWindow : Window
     }
     void Idle()
     {
-        closeSeekStamp();
+        ClearPreview();
         EpisodeActions.Visibility=Visibility.Collapsed;
         opening=false;
         if(mini) Mini();
         if(full) Full();
         if(engine!=null){engine.Stop();retiring=engine.Worker;engine=null;}
+        FlushPicture();currentPlan=null;titlePicture=null;state=null;
         videoActive=false;
         Host.Visibility=Visibility.Collapsed;
         Landing.Visibility=Visibility.Visible;
@@ -253,13 +262,23 @@ public partial class PlayerWindow : Window
         if(ending)return;
         var old=state;
         state=s;
-        if(old?.Path!=s.Path || old?.Index!=s.Index){closeSeekStamp();ResetEpisodeChoice();}
+        if(old?.Path!=s.Path || old?.Index!=s.Index){ClearPreview();ResetEpisodeChoice();}
+        if(s.Path!="" && old?.Path!=s.Path && currentPlan is {} plan)
+        {
+            bool member=plan.Files.ContainsKey(s.Path);
+            if(member!=(titlePicture!=null))
+            {
+                FlushPicture();
+                titlePicture=member?plan.ResolvePicture(prefs.For(category)):null;
+                ApplyPicture();
+            }
+        }
         if(s.Details!=null)
         {
             var previous=details;
             details=s.Details;
             CheckDrops(s,previous);
-            if(engine!=null)engine.WatchDrops=(currentPlan?.Work.Picture is {Length:>0} preset?preset:prefs.For(category).Preset) is "Anime4K High" or "Anime4K Ultra";
+            if(engine!=null)engine.WatchDrops=ActivePicture.Preset is "Anime4K High" or "Anime4K Ultra";
             if(pane=="info" && info!=null) info.Text=details.Info;
             else if(pane=="list" && (previous==null || !previous.Paths.SequenceEqual(details.Paths) || old?.Index!=s.Index)) DrawPane();
             else if(pane=="tracks" && (previous==null || !previous.Audio.SequenceEqual(details.Audio) ||
@@ -272,7 +291,7 @@ public partial class PlayerWindow : Window
             foreach(var sub in pendingSubs) AddSub(sub);
             pendingSubs.Clear();
             if (Host.Visibility!=Visibility.Visible) { Host.Visibility=Visibility.Visible; Landing.Visibility=Visibility.Collapsed; }
-            FileTitle.Text=Path.GetFileName(s.Path);
+            if(old?.Path!=s.Path)FileTitle.Text=NowPlaying(s.Path);
         }
         else if(!opening && old?.Path is {Length:>0}) Idle();
         ShowEpisodeActions(s);
@@ -302,7 +321,7 @@ public partial class PlayerWindow : Window
         if(sample.Path!=state?.Path)return;
         if(sample.Path!=warningPath){warningPath=sample.Path;dropSamples=0;}
         if(sample.Paused||sample.Time<2||previous==null||details==null)return;
-        string mode=currentPlan?.Work.Picture is {Length:>0} selected?selected:prefs.For(category).Preset;
+        string mode=ActivePicture.Preset;
         if(mode is not ("Anime4K High" or "Anime4K Ultra"))return;
         if(details.Dropped>=previous.Dropped+3&&details.Dropped>=8&&++dropSamples==3)
             Note(L("تكرار سقوط الإطارات. جرّب Anime4K Balanced أو Performance.","Repeated dropped frames. Try Anime4K Balanced or Performance."),5200);
@@ -317,9 +336,9 @@ public partial class PlayerWindow : Window
     {
         volume.Value=Math.Clamp(volume.Value+by,0,100);
         var level=(int)Math.Round(volume.Value);
-        int bars=level/10;
+        int bars=(int)Math.Round(level/5d);
         Feedback((state?.Muted==true?L("مكتوم","Muted"):L("الصوت","Volume"))+
-            $"   {level}%   "+new string('━',bars)+new string('·',10-bars));
+            $"   {level}%   "+new string('▰',bars)+new string('▱',20-bars));
         Wake();
     }
     void Last()
@@ -388,7 +407,14 @@ public partial class PlayerWindow : Window
         }
         if(hub?.IsVisible==true)Remember();
         hub?.Hide();
-        if(!request.Append && category!=request.Category) {category=request.Category;ApplyPicture();}
+        if(!request.Append)
+        {
+            FlushPicture();
+            bool refresh=category!=request.Category || titlePicture!=null || queue!=null;
+            category=request.Category;currentPlan=queue;
+            titlePicture=queue?.ResolvePicture(prefs.For(category));
+            if(engine!=null && refresh)ApplyPicture();
+        }
         opening=!request.Append||state?.Path is not {Length:>0};
         Wake();
         Begin();
@@ -398,15 +424,7 @@ public partial class PlayerWindow : Window
             queue.SubtitlePriority=prefs.SubtitleLanguage(queue.Work.Sub=="ara,ar,eng,en"?null:queue.Work.Sub);
         }
         engine!.Open(request.Files,request.Append,queue);
-        if(queue?.Work.Picture is {Length:>0} preset)
-        {
-            var copy=prefs.For(category).Copy();
-            copy.Preset=preset;
-            if(preset=="Cinema"){copy.Deband=true;copy.Scale="ewa_lanczossharp";copy.Sharpness=.12;}
-            engine.Send(copy.Apply);
-        }
-        else if(currentPlan!=null && !request.Append) ApplyPicture();
-        if(!request.Append)currentPlan=queue;
+
     }
     void DragTitle(object sender,MouseButtonEventArgs e)
     {
@@ -447,12 +465,14 @@ public partial class PlayerWindow : Window
             Width=display.Width/dpi.DpiScaleX; Height=display.Height/dpi.DpiScaleY;
             if(prior==WindowState.Maximized) WindowState=WindowState.Normal;
             Topmost=true;full=true;
+            if(VideoActive)FloatChrome(true);
         }
         else RestoreSize();
         Wake();
     }
     void RestoreSize()
     {
+        FloatChrome(false);
         mini=full=false;
         MinWidth=750;MinHeight=465;ResizeMode=ResizeMode.CanResize;
         if(prior==WindowState.Maximized)WindowState=prior;
@@ -469,12 +489,11 @@ public partial class PlayerWindow : Window
             prior=WindowState;priorTop=Topmost;
             WindowState=WindowState.Normal;
             restore=new(Left,Top,Width,Height);
-            MinWidth=430;MinHeight=230;Width=485;Height=335;
+            MinWidth=390;MinHeight=220;Width=496;Height=279;
             Topmost=true;mini=true;
         }
         else RestoreSize();
-        Sound.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
-        Buttons.HorizontalAlignment=mini?HorizontalAlignment.Left:HorizontalAlignment.Center;
+        SetMiniControls();
         Wake();
     }
     void Keys(object sender,KeyEventArgs e)
@@ -495,6 +514,14 @@ public partial class PlayerWindow : Window
             return;
         }
         if(key==Key.Escape){if(full)Full();else if(pane!="")HideSide();else if(mini)Mini();else Navigate("back");return;}
+        if(mods==ModifierKeys.Control && key==Key.J && engine!=null && state?.Path is {Length:>0} &&
+            !customKeys.Any(k=>k.Equals("Ctrl+j",StringComparison.OrdinalIgnoreCase)))
+        {
+            var next=ActivePicture.NextAnimeQuality();
+            SelectQuality(next);Feedback(next);
+            if(pane is "image" or "basic-video" or "basic")DrawPane();
+            return;
+        }
         if(mods==ModifierKeys.Control && key==Key.O){Choose();return;}
         if(engine!=null && mods==ModifierKeys.None && key is Key.Space or Key.F or Key.Q)
         {
@@ -533,7 +560,7 @@ public partial class PlayerWindow : Window
         {
             MoveToTray(animate:true);return;
         }
-        ending=true;ReleaseWorkspaceTray();
+        FlushPicture();ending=true;FloatChrome(false);ReleaseWorkspaceTray();
         timer.Stop();activationWatch?.Unregister(null);activation?.Dispose();homeWatch?.Unregister(null);homeSignal?.Dispose();
         try
         {

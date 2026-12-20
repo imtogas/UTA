@@ -39,17 +39,38 @@ internal sealed partial class Hub
         meta?.Episodes.FirstOrDefault(e=>e.Season==a.Name.Season && e.Number==a.Name.Episode);
     internal static string Missing(Asset[] a,Meta? meta)
     {
-        var numbers=a.Where(x=>x.Name.Episode>0 && x.Name.Part=="").SelectMany(x=>Enumerable.Range(x.Name.Episode,x.Name.End-x.Name.Episode+1).Select(n=>(x.Name.Season,Number:n))).ToHashSet();
+        var numbers=a.Where(x=>x.Name.Episode>0 && x.Name.Part=="")
+            .SelectMany(x=>Enumerable.Range(x.Name.Episode,Math.Clamp(x.Name.End-x.Name.Episode+1,1,10000))
+                .Select(n=>(x.Name.Season,Number:n))).ToHashSet();
         if(numbers.Count==0)return "";
-        IEnumerable<string> gaps;
-        if(meta?.Episodes.Count>0 && meta.Total>meta.Episodes.Count && numbers.All(x=>x.Season<=1))
-            gaps=Enumerable.Range(1,meta.Total).Where(i=>!numbers.Contains((1,i))&&!numbers.Contains((-1,i))).Select(i=>"#"+i);
-        else if(meta?.Episodes.Count>0)
-            gaps=meta.Episodes.Select((e,i)=>(e.Season,e.Number,Index:i+1)).Where(x=>!numbers.Contains((x.Season,x.Number))&&!numbers.Contains((-1,x.Index))).Select(x=>$"S{x.Season:00}E{x.Number:00}");
-        else gaps=numbers.GroupBy(x=>x.Season).SelectMany(g=>{
-            int start=g.Key<0?g.Min(x=>x.Number):1;
-            return Enumerable.Range(start,g.Max(x=>x.Number)-start+1).Where(i=>!numbers.Contains((g.Key,i))).Select(i=>g.Key<0?"#"+i:$"S{g.Key:00}E{i:00}");
-        });
+        var today=DateOnly.FromDateTime(DateTime.Now);
+        var episodes=meta?.Episodes.Where(e=>e.Number>0 && e.Season>0).DistinctBy(e=>(e.Season,e.Number))
+            .OrderBy(e=>e.Season).ThenBy(e=>e.Number).ToArray()??[];
+        bool absolute=numbers.All(x=>x.Season<0);
+        var expected=new HashSet<(int Season,int Number)>();
+        var future=new HashSet<(int Season,int Number)>();
+        foreach(var season in numbers.GroupBy(x=>x.Season))
+        {
+            int start=season.Key<0?season.Min(x=>x.Number):1;
+            int end=season.Max(x=>x.Number);
+            for(int i=start;i<=Math.Min(end,start+9999);i++)expected.Add((season.Key,i));
+        }
+        var last=numbers.GroupBy(x=>x.Season).ToDictionary(g=>g.Key,g=>g.Max(x=>x.Number));
+        for(int i=0;i<episodes.Length;i++)
+        {
+            var ep=episodes[i];
+            var slot=absolute?(-1,i+1):(ep.Season,ep.Number);
+            if(ep.AirDate>today)future.Add(slot);
+            else if(ep.AirDate!=null || meta?.Status.ToLowerInvariant() is "finished" or "ended" or "canceled" or "cancelled" || slot.Item2<=last.GetValueOrDefault(slot.Item1))
+                expected.Add(slot);
+        }
+        if(meta is {Total:>0 and <=10000,Seasons:<=1} && (meta.Status.ToLowerInvariant() is "finished" or "ended") &&
+            numbers.All(x=>x.Season<=1))
+            for(int i=1;i<=meta.Total;i++)expected.Add((absolute?-1:1,i));
+        var gaps=expected.Except(numbers).Except(future)
+            .Where(x=>x.Season<0||!numbers.Contains((-1,x.Number))||x.Season!=1)
+            .OrderBy(x=>x.Season).ThenBy(x=>x.Number)
+            .Select(x=>x.Season<0?"#"+x.Number:$"S{x.Season:00}E{x.Number:00}");
         var values=gaps.ToArray();
         return values.Length==0?"":values.Length+"   "+string.Join("  ",values.Take(18))+(values.Length>18?" …":"");
     }
@@ -59,6 +80,9 @@ internal sealed partial class Hub
         var edit=IconAction("pencil-simple",L("تعديل العمل","Edit title"),()=>Edit(a));edit.Background=Brushes.Transparent;
         Row(IconAction("arrow-left",Label(page),Back),edit);
         Hero(a);
+        if(meta?.Next(DateOnly.FromDateTime(DateTime.Now)) is {AirDate:{} date} upcoming)
+            Say(L("موعد العرض المعلن","Scheduled release")+$"   ·   S{upcoming.Season:00}E{upcoming.Number:00}   ·   {date:yyyy-MM-dd}",15,mint);
+        RelatedTitles(a,w);
         if(Description(w.Issue) is {Length:>0} issue)Say(issue,13,mint);
         if(meta!=null)
         {
@@ -103,8 +127,12 @@ internal sealed partial class Hub
                 var v=View(progress);bool doneItem=group.Any(Done);
                 var box=new StackPanel();
                 var line=new DockPanel();box.Children.Add(line);
-                var img=new Border{Width=136,Height=77,CornerRadius=new(9),Background=B(panel),Margin=new(0,0,10,0)};
+                var img=new Border{Width=160,Height=90,CornerRadius=new(9),Background=B(panel),Margin=new(0,0,10,0)};
                 line.Children.Add(img);
+                line.SizeChanged+=(_,_)=>{
+                    img.Width=line.ActualWidth<545?92:Math.Clamp(Math.Round(line.ActualWidth*.2),132,240);
+                    img.Height=Math.Round(img.Width*9/16);
+                };
                 if(doneItem||!hide)
                 {
                     if(info?.Still is {Length:>0} image)Still(img,image);else LocalArt(img,first);
@@ -118,7 +146,7 @@ internal sealed partial class Hub
                 var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};line.Children.Add(text);
                 var name=first.Name.Episode>0?EpisodeLabel(first):TitleOf(a);
                 if((doneItem||!hide)&&info?.Title is {Length:>0})name+="   ·   "+info.Title;
-                text.Children.Add(T(name+(doneItem?"   ✓":""),16,"#F3F6FA",true));
+                text.Children.Add(T(name,17,"#F3F6FA",true));
                 if(info!=null&&(doneItem||!hide)&&info.Summary!="")more.Children.Add(T(info.Summary,14,muted));
                 more.Children.Add(Btn(doneItem?L("لم أشاهد","Mark unwatched"):L("شاهدتها","Mark watched"),()=>Mark(group,!doneItem)));
                 foreach(var f in group)
@@ -131,7 +159,8 @@ internal sealed partial class Hub
                     if(f==progress)
                     {
                         if(group.Count()>1)facts+="   ·   "+group.Count()+L(" نسخ"," versions");
-                        text.Children.Add(T(facts,14,muted));
+                        if(facts!="")text.Children.Add(T(facts,14,muted));
+                        else if(info?.Minutes>0)text.Children.Add(T(info.Minutes+L(" دقيقة"," min"),14,muted));
                     }
                     var row=new WrapPanel();
                     if(group.Count()>1)row.Children.Add(IconAction("play",facts,()=>Play(a,f)));
@@ -141,7 +170,8 @@ internal sealed partial class Hub
                     more.Children.Add(T(f.Path,13,muted));
                     more.Children.Add(T(string.Join("   ·   ",new[]{f.Quality,f.Codec,f.BitDepth>0?f.BitDepth+" bit":"",f.Hdr,f.Audio,f.Embedded}.Where(s=>!string.IsNullOrWhiteSpace(s))),13,muted));
                 }
-                if(doneItem||v?.Seconds>0&&v.Duration>0)text.Children.Add(WatchLine(doneItem?1:v!.Seconds/v.Duration));
+                if(doneItem)text.Children.Add(T(L("✓  تمت المشاهدة","✓  Watched"),13,mint,true));
+                else if(v?.Seconds>0&&v.Duration>0)text.Children.Add(WatchLine(v.Seconds/v.Duration));
                 box.Children.Add(more);
                 body.Children.Add(MediaRow(box));
             }
@@ -203,10 +233,10 @@ internal sealed partial class Hub
         Field(L("مدة المقدمة بالثواني","Intro seconds"),w.Intro.ToString(),s=>w.Intro=Math.Clamp(int.Parse(s),0,3600));
         Field(L("مدة النهاية بالثواني","Ending seconds"),w.Ending.ToString(),s=>w.Ending=Math.Clamp(int.Parse(s),0,3600));
         Field(L("إزاحة الترقيم المطلق لكل موسم","Absolute offsets by season")+"  1=0,2=12",string.Join(",",w.Offset.Select(k=>$"{k.Key}={k.Value}")),s=>w.Offset=s.Split(',',StringSplitOptions.RemoveEmptyEntries).Select(v=>v.Split('=')).ToDictionary(x=>int.Parse(x[0]),x=>Math.Clamp(int.Parse(x[1]),0,99999)));
-        Row(Btn(L("اختيار غلاف","Set poster"),()=>{if(PickFile("Image|*.jpg;*.png;*.jpeg") is {} file){w.Poster=file;Save(a);}}));
+        Row(Btn(L("اختيار غلاف","Set poster"),()=>ChoosePoster(a)));
         Say(L("إعداد الصورة لهذا العمل","Picture preset for this title"),17,mint);
         var row=Row();
-        foreach(var name in Picture.Presets.Prepend(""))row.Children.Add(Btn(name==""?L("من المشغل","From player"):name,()=>{w.Picture=name;Save(a);},w.Picture==name));
+        foreach(var name in Picture.Presets.Prepend(""))row.Children.Add(Btn(name==""?L("من المشغل","From player"):name,()=>{w.Picture=name;w.PictureSettings=null;Save(a);},w.Picture==name));
     }
     static void Visit(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
     void Candidates(Asset[] a)

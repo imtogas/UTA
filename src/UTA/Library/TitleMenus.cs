@@ -27,10 +27,56 @@ internal sealed partial class Hub
     void RemoveTitleFromContinue(Asset[] title)=>ChangeHistory(()=>
         db.Batch(()=>{foreach(var file in title)viewing.Continue(file.Path,true);}));
 
+    void RelatedTitles(Asset[] title,Work w)
+    {
+        var collection=w.Data?.CollectionId;
+        bool movies=!string.IsNullOrEmpty(collection);
+        if(!movies && (w.Pinned==null || title[0].Kind is not ("series" or "anime")))return;
+        var related=shows.Values.Where(other=>{
+            if(other[0].Show==title[0].Show)return false;
+            var item=For(other);
+            return movies?item.Data?.CollectionId==collection:
+                item.Pinned?.Provider==w.Pinned!.Provider && item.Pinned?.Id==w.Pinned.Id;
+        }).OrderBy(YearOf).ThenBy(TitleOf).ToArray();
+        if(related.Length==0)return;
+        Say(movies && w.Data!.CollectionName!=""?w.Data.CollectionName:L("في المجموعة نفسها","In this collection"),17,"#F2F5F8");
+        Cards(related,true);
+    }
+
     void ChoosePoster(Asset[] title)
     {
-        if(PickFile("Artwork|*.jpg;*.jpeg;*.png;*.webp;*.bmp") is not {} file)return;
-        For(title).Poster=file;Save(title);
+        var w=For(title);
+        var options=(w.Data?.Posters??[]).Prepend(w.Data?.Poster??"").Where(url=>url!="").Distinct().Take(8).ToArray();
+        void PickLocal()
+        {
+            if(PickFile("Artwork|*.jpg;*.jpeg;*.png;*.webp;*.bmp") is not {} file)return;
+            w.Poster=file;w.PosterUrl="";Save(title);
+        }
+        if(options.Length==0 && w.Poster=="" && w.PosterUrl==""){PickLocal();return;}
+        var menu=PopupMenu();
+        var local=new MenuItem{Header=L("اختيار صورة من الجهاز","Choose a local image")};
+        local.Click+=(_,_)=>PickLocal();menu.Items.Add(local);
+        var reset=new MenuItem{Header=L("الغلاف الافتراضي","Default poster")};
+        reset.Click+=(_,_)=>{w.Poster=w.PosterUrl="";Save(title);};
+        menu.Items.Add(reset);
+        if(options.Length>0)
+        {
+            var tiles=new WrapPanel{Width=Math.Min(4,options.Length)*108};
+            foreach(string url in options)
+            {
+                var poster=new Border{Width=92,Height=138,Background=B(panel),CornerRadius=new(7)};
+                var pick=Btn(poster,()=>{
+                    if(poster.Background is not ImageBrush){Notify(L("الصورة غير متاحة","Image unavailable"),true);return;}
+                    menu.IsOpen=false;
+                    w.Poster="";w.PosterUrl=url;Save(title);
+                },w.PosterUrl==url);
+                pick.Padding=new(3);pick.Margin=new(4);pick.ToolTip=L("اختيار الغلاف","Use this poster");
+                tiles.Children.Add(pick);
+                Still(poster,url);
+            }
+            menu.Items.Add(new MenuItem{Header=tiles,StaysOpenOnClick=true,Focusable=false});
+        }
+        menu.IsOpen=true;
     }
     ContextMenu TitleMenu(Asset[] title,bool compact=false)
     {
@@ -62,6 +108,9 @@ internal sealed partial class Hub
         Add(For(title).Favorite?L("إزالة من المفضلة","Remove from favorites"):L("إضافة إلى المفضلة","Add to favorites"),
             "star",()=>{var favorite=For(title).Favorite=!For(title).Favorite;Save(title);
                 Notify(favorite?L("أُضيف إلى المفضلة","Added to favorites"):L("أُزيل من المفضلة","Removed from favorites"));});
+        Add(For(title).Later?L("إزالة من المشاهدة لاحقًا","Remove from Watch later"):L("المشاهدة لاحقًا","Watch later"),
+            "clock-counter-clockwise",()=>{var w=For(title);w.Later=!w.Later;Save(title);
+                Notify(w.Later?L("أُضيف إلى المشاهدة لاحقًا","Added to Watch later"):L("أُزيل من المشاهدة لاحقًا","Removed from Watch later"));});
         menu.Items.Add(new Separator());
         if(title.Any(Metadata.Eligible))Add(L("تحديث المعلومات","Refresh metadata"),"arrows-clockwise",()=>RefreshMetadata([title[0].Show]));
         Add(L("تغيير البوستر","Change poster"),"image",()=>ChoosePoster(title));

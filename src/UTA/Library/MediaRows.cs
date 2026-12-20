@@ -9,40 +9,54 @@ internal sealed partial class Hub
 {
     Grid ResumeCard(Asset[] title,Asset file,Border poster)
     {
-        poster.Width=92;poster.Height=138;poster.Margin=new(0,0,9,0);
-        var layout=new DockPanel{Width=364};
-        layout.Children.Add(poster);
-        var copy=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
-        var heading=T(TitleOf(title),17,"#F5F8FC",true);
-        heading.MaxHeight=46;heading.TextTrimming=TextTrimming.CharacterEllipsis;
-        heading.Margin=new(8,0,38,4);
-        copy.Children.Add(heading);
-        copy.Children.Add(T(file.Name.Episode>0?EpisodeLabel(file):Label(file.Kind),14,muted));
+        poster.Height=168;
+        var preview=new Grid{Children={poster}};
+        preview.Children.Add(new Border{CornerRadius=new(10),IsHitTestVisible=false,
+            Background=new LinearGradientBrush(Color.FromArgb(0,0,0,0),Color.FromArgb(136,0,0,0),90)});
+        var play=new Border{Background=B("#BC111318"),BorderBrush=B("#ACFFFFFF"),BorderThickness=new(1),
+            Width=34,Height=34,CornerRadius=new(17),Margin=new(14,0,14,24),VerticalAlignment=VerticalAlignment.Bottom,
+            HorizontalAlignment=HorizontalAlignment.Right,Child=new PhIcon{Kind="play",Size=18,Foreground=Brushes.White,
+            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+        preview.Children.Add(play);
         var view=View(file);
+        string subtitle=file.Name.Episode>0?EpisodeLabel(file):Label(file.Kind);
         if(view is {Duration:>0,Seconds:>0})
         {
-            double fraction=Math.Clamp(view.Seconds/view.Duration,0,1);
-            int minutes=(int)Math.Ceiling(Math.Max(0,view.Duration-view.Seconds)/60);
-            copy.Children.Add(WatchLine(fraction));
-            copy.Children.Add(T($"{Math.Floor(fraction*100)}%   ·   "+L($"متبقي {minutes} د",$"{minutes} min left"),12,muted));
+            var bar=WatchLine(view.Seconds/view.Duration);
+            bar.VerticalAlignment=VerticalAlignment.Bottom;bar.Margin=new(12,0,12,12);preview.Children.Add(bar);
+            int left=(int)Math.Ceiling(Math.Max(0,view.Duration-view.Seconds)/60);
+            subtitle+="   ·   "+L($"متبقي {left} د",$"{left} min left");
         }
-        var caption=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(8,7,0,0)};
-        caption.Children.Add(new PhIcon{Kind="play",Size=17,Foreground=B(mint),VerticalAlignment=VerticalAlignment.Center});
-        caption.Children.Add(T(view?.Seconds>0?L("أكمل المشاهدة","Continue watching"):L("شغّل الحلقة التالية","Play next episode"),14,mint,true));
-        copy.Children.Add(caption);layout.Children.Add(copy);
-        var tile=new Grid{Margin=new(4,6,10,8)};
-        var start=Btn(layout,()=>Play(title,file,true));start.Margin=new(0);start.Padding=new(12);
-        start.ToolTip=TitleOf(title);
+        else subtitle+="   ·   "+L("التالي","Up next");
+        var heading=T(TitleOf(title),17,"#F5F8FC",true);
+        heading.TextWrapping=TextWrapping.NoWrap;heading.TextTrimming=TextTrimming.CharacterEllipsis;
+        heading.Margin=new(4,8,44,0);
+        var info=T(subtitle,13,muted);info.Margin=new(4,4,4,2);
+        var layout=new StackPanel{Width=290,Children={preview,heading,info}};
+        var tile=new Grid{Margin=new(6,6,6,8)};
+        var start=Btn(layout,()=>Play(title,file,true));start.Margin=new(0);start.Padding=new(0);
+        start.Background=Brushes.Transparent;start.ToolTip=TitleOf(title);
         tile.Children.Add(start);
         var menu=AttachTitleMenu(tile,title,true);
-        menu.HorizontalAlignment=HorizontalAlignment.Right;menu.VerticalAlignment=VerticalAlignment.Top;
-        menu.Margin=new(9);menu.Padding=new(7,2,7,5);
+        menu.HorizontalAlignment=HorizontalAlignment.Right;menu.VerticalAlignment=VerticalAlignment.Bottom;
+        menu.Background=Brushes.Transparent;menu.Margin=new(0,0,0,19);menu.Padding=new(8,2,8,5);
         tile.Children.Add(menu);
+        void Fit()
+        {
+            double width=body.ActualWidth;
+            if(width<=0)return;
+            int columns=Math.Clamp((int)((width+22)/290),1,5);
+            layout.Width=Math.Clamp(Math.Floor(width/columns)-13,224,415);
+            poster.Height=Math.Round(layout.Width*9/16);
+        }
+        void Resize(object sender,SizeChangedEventArgs e)=>Fit();
+        tile.Loaded+=(_,_)=>{body.SizeChanged+=Resize;Fit();};
+        tile.Unloaded+=(_,_)=>body.SizeChanged-=Resize;
         return tile;
     }
     static Border WatchLine(double fraction)
     {
-        var line=new Grid{Height=4,Background=B("#2B3846")};
+        var line=new Grid{Height=4,Background=B("#625C6168")};
         fraction=Math.Clamp(fraction,0,1);
         line.ColumnDefinitions.Add(new(){Width=new(fraction,GridUnitType.Star)});
         line.ColumnDefinitions.Add(new(){Width=new(1-fraction,GridUnitType.Star)});
@@ -66,8 +80,8 @@ internal sealed partial class Hub
         System.Windows.Automation.AutomationProperties.SetName(play,play.ToolTip.ToString());
         return play;
     }
-    static Border MediaRow(UIElement content)=>new(){Child=content,BorderBrush=B("#293442"),BorderThickness=new(0,0,0,1),
-        Margin=new(8,0,8,0),Padding=new(0,14,0,14)};
+    static Border MediaRow(UIElement content)=>new(){Child=content,BorderBrush=B("#303238"),BorderThickness=new(0,0,0,1),
+        Margin=new(8,0,8,0),Padding=new(0,11,0,11)};
     string EpisodeLabel(Asset f)
     {
         if(f.Name.Episode<=0||f.Name.Part!=""||f.Name.End>f.Name.Episode)return f.Name.Slot;

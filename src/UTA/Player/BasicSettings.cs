@@ -54,9 +54,9 @@ public partial class PlayerWindow
                     else Switch("advanced");
                 },icon:"gear-six");
             Label(L("يختار MPV مفكك ترميز مناسبًا عند توفره.","MPV selects a compatible decoder when available."));
-            var picture=prefs.For(category);
+            var picture=ActivePicture;
             Choice("HDR",[L("تلقائي","Automatic"),L("خرج SDR","SDR output"),L("إعدادات HDR المتقدمة","Advanced HDR settings")],picture.Sdr?1:0,i=>{
-                if(i==2){Switch("image");return;} picture.Sdr=i==1;ApplyPicture();
+                if(i==2){Switch("image");return;} picture.Sdr=i==1;PictureChanged();
             },icon:"monitor");
             Label(L("اختر SDR إذا ظهرت ألوان HDR غير مناسبة على شاشتك.","Choose SDR output if HDR looks incorrect on your display."));
             Row(L("التحكم المتقدم بالصورة والفلاتر","Advanced picture & filters"),()=>Switch("image"));
@@ -95,7 +95,7 @@ public partial class PlayerWindow
             Label(L("التشغيل","Playback"),true);
             Flag(L("استئناف المشاهدة تلقائيًا","Resume playback"),prefs.Resume,val=>{prefs.Resume=val;engine?.Resume(val);});
             Flag(L("تشغيل الحلقة التالية تلقائيًا","Auto play next episode"),prefs.Next,SetAutoNext);
-            Flag(L("معاينة المشهد عند تمرير المؤشر","Preview scenes on hover"),prefs.SeekPreview,val=>prefs.SeekPreview=val);
+            Flag(L("معاينة المشهد عند تمرير المؤشر","Preview scenes on hover"),prefs.SeekPreview,val=>{prefs.SeekPreview=val;if(!val)ClearPreview();});
             Range(L("سرعة التشغيل","Playback speed"),.25,4,.05,prefs.PlaybackSpeed,val=>{
                 prefs.PlaybackSpeed=val;engine?.Set("speed",Mpv.F(val));
             });

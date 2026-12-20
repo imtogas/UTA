@@ -4,6 +4,58 @@ namespace UTA.Tests;
 
 public static class MediaPolishTests
 {
+    [Test]
+    public static void Picture_settings_are_isolated_and_persist()
+    {
+        using var db=new Catalog(Path.Combine(Path.GetTempPath(),"title-settings"));
+        var a=Episode(1);
+        QueuePlan Plan()=>new(db,db.For(a.Show),new Matcher([]),new(){{a.Path,a}},90);
+        var defaults=new UTA.Player.Picture{Brightness=5,Custom=["base"]};
+        db.Put(a.Show,new Work{Favorite=true});
+        var p=Plan().ResolvePicture(defaults);
+        p.Brightness=20;p.Custom[0]="other";p.Preset=p.NextAnimeQuality();
+        Plan().StorePicture(p);
+        Assert.True(db.For(a.Show).Favorite,"Retain corrections");
+        Assert.Equal(20,Plan().ResolvePicture(defaults).Brightness);
+        Assert.Equal("Anime4K Performance",Plan().ResolvePicture(defaults).Preset);
+        Assert.True(defaults.Brightness==5 && defaults.Custom[0]=="base","Independent picture");
+        for(int i=0;i<4;i++)p.Preset=p.NextAnimeQuality();
+        Assert.Equal("Original",p.Preset);
+        Plan().StorePicture(null);
+        Assert.Equal(5,Plan().ResolvePicture(defaults).Brightness);
+    }
+
+    [Test]
+    public static void Home_layout_is_complete_and_preserves_order()
+    {
+        Assert.Equal("later,quick,capture,continue,new",string.Join(",",Hub.OrderHome(["later","quick","gone","later"])));
+    }
+
+    [Test]
+    public static void Missing_excludes_unreleased_episodes_and_extras()
+    {
+        var today=DateOnly.FromDateTime(DateTime.Now);
+        var meta=new Meta("","","","","","","Running",0,1,4,"","","",[],
+            [new(1,4,"",0,"",""){AirDate=today.AddDays(7)},new(1,2,"",0,"",""){AirDate=today.AddDays(-1)}]);
+        Assert.Equal("1   S01E02",Hub.Missing([Episode(1),Episode(3),Episode(3),Episode(2,"Extra")],meta));
+        Assert.Equal(4,meta.Next(today)!.Number);
+    }
+
+    [Test]
+    public static void Artwork_tint_prefers_color_and_ignores_greys()
+    {
+        static System.Windows.Media.Color? Sample(byte red,byte blue)
+        {
+            var data=new byte[32*32*4];
+            for(int i=0;i<data.Length;i+=4){data[i]=blue;data[i+1]=60;data[i+2]=red;data[i+3]=255;}
+            return Hub.ArtworkTone(System.Windows.Media.Imaging.BitmapSource.Create(32,32,96,96,
+                System.Windows.Media.PixelFormats.Bgra32,null,data,128));
+        }
+        Assert.True(Sample(240,10) is {} warm && warm.R>warm.B,"Warm poster");
+        Assert.True(Sample(10,240) is {} cold && cold.B>cold.R,"Cool poster");
+        Assert.True(Sample(60,60)==null,"Neutral fallback");
+    }
+
     static Asset Episode(int number,string part="")=>new($"test-{number}.mkv","","anime",1,1,default,
         new MediaName("Example",2026,1,number,number,part,"","",""));
 

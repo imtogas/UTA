@@ -43,7 +43,7 @@ internal sealed partial class Hub
             foreach(string key in new[]{"watched","unwatched","arabic","favorites"})
                 popup.Items.Add(ActionItem(Label(key),()=>state=state==key?"":key,state==key));
             popup.Items.Add(new Separator());
-            foreach(var tab in new[]{"all","continue","new","local","extras","unmatched"})
+            foreach(var tab in new[]{"all","continue","later","new","local","extras","unmatched"})
                 popup.Items.Add(ActionItem(Label(tab),()=>Go(tab)));
             foreach(var r in db.Options.Roots.Where(r=>r.Kind!="subs"))
                 popup.Items.Add(ActionItem(r.Label,()=>Go("all",r.Path)));

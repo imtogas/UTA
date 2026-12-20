@@ -134,17 +134,23 @@ internal sealed partial class Hub
                 check.ToolTip=L("تحديد","Select");
                 check.Click+=(_,_)=>{if(check.IsChecked==true)selectedHistory.Add(f.Path);else selectedHistory.Remove(f.Path);Selection();};
                 if(selectingHistory)Add(check,0);
-                var image=new Border{Width=66,Height=99,CornerRadius=new(9),Background=B(panel),Margin=new(2,0,12,0)};
+                var image=new Border{Width=76,Height=114,CornerRadius=new(9),Background=B(panel),Margin=new(2,0,12,0)};
                 LoadCover(image,show,fallback:f);
                 Add(image,1);
-                var p=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+                var p=new StackPanel{VerticalAlignment=VerticalAlignment.Center,MaxWidth=540,HorizontalAlignment=HorizontalAlignment.Left};
                 var fraction=item.Duration>0?Math.Clamp(item.Seconds/item.Duration,0,1):0;
                 var heading=T(TitleOf(show),18,"#F3F6FA",true);heading.TextTrimming=TextTrimming.CharacterEllipsis;heading.MaxHeight=48;
                 p.Children.Add(heading);
                 string slot=f.Name.Episode>0?EpisodeLabel(f):Label(f.Kind);
                 p.Children.Add(T(slot+"    ·    "+item.At.ToLocalTime().ToString("g"),14,muted));
-                p.Children.Add(T(string.Join("   ·   ",new[]{f.Quality,item.Duration>0?fraction.ToString("P0"):""}.Where(t=>t!="")),13,mint));
-                if(item.Duration>0)p.Children.Add(WatchLine(fraction));
+                var facts=string.Join("   ·   ",new[]{f.Quality,item.Duration>0?fraction.ToString("P0"):""}.Where(t=>t!=""&&t!="—"));
+                if(facts!="")p.Children.Add(T(facts,13,mint));
+                if(item.Duration>0)
+                {
+                    var progress=WatchLine(fraction);
+                    p.Children.Add(progress);
+                    line.SizeChanged+=(_,_)=>p.Width=Math.Clamp(line.ActualWidth-230,80,480);
+                }
                 Add(p,2);
                 var resume=PlayRing(()=>{
                     if(shows.ContainsKey(f.Show))Play(show,f);

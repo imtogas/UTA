@@ -1,20 +1,18 @@
-# UTA 2.0.1
+# UTA 2.1.0
 
 ## Player
-- See volume and seek feedback while watching.
-- Remember audio and subtitle choices across episodes in your library. Per-file choices still take priority.
-- Move to the next episode with less delay.
+- Use Ctrl+J to cycle through Anime4K presets and return to Original. Custom input bindings take priority.
+- Save picture settings for individual library titles or return to category defaults.
+- Open audio, subtitle and quality panels over full-screen video without resizing the picture.
+- Explore the new player artwork, compact mini player and larger seek previews on supported local drives.
 
 ## Library and workspace
-- Resume cards show remaining time and skip completed episodes.
-- Fetch missing posters in Settings → Metadata & artwork. Matching now checks more alternate titles.
-- Open menus on demand and navigate with lighter transitions and compact notifications.
+- Add titles to Watch later from their menu. Find the list on Home or under Library filters.
+- Reorder Home sections in Settings → Appearance. Resume from wide cards with time remaining.
+- Browse redesigned title pages with artwork colors, episode gaps and upcoming air dates when available.
+- Refresh metadata to see supported collections and alternative posters. Existing custom artwork is retained.
 
-## Updates
-- Review release notes and download progress, or postpone a reminder for 24 hours. These controls apply to future updates after installing 2.0.1.
+## Updating
+On installed 2.0.x builds, open Settings → General → UTA updates → Check now. Save your replay, finish recording and exit Capture before installing. Portable users should update manually and keep UserData.
 
-On 2.0.0, open Settings → General → UTA updates → Check now. Save your replay, finish recording and exit Capture before updating. Portable users should upgrade manually and retain UserData.
-
-The installer is unsigned. Verify SHA256SUMS.txt for manual downloads. See RELEASE-GUIDE.md for prerequisites and UPSTREAM-SOURCES.md for open review items.
-
-Capture & Studio based on Kairos by BasilForge & contributors.
+The Windows x64 installer is unsigned. Verify manual downloads against SHA256SUMS.txt. See RELEASE-GUIDE.md for prerequisites and UPSTREAM-SOURCES.md for open dependency and licensing review items.

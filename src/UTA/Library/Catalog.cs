@@ -14,12 +14,15 @@ internal sealed class Work
     public Dictionary<int,int> Offset{get;set;}=[];
     public Dictionary<string,string> Links{get;set;}=[];
     public bool Favorite{get;set;}
+    public bool Later{get;set;}
     public string Audio{get;set;}="";
     public string Sub{get;set;}="ara,ar,eng,en";
     public string Picture{get;set;}="";
+    public Picture? PictureSettings{get;set;}
     public int Intro{get;set;}
     public int Ending{get;set;}
     public string Poster{get;set;}="";
+    public string PosterUrl{get;set;}="";
     public Meta? Data{get;set;}
     public List<MatchOption> Candidates{get;set;}=[];
     public MatchOption? Pinned{get;set;}
@@ -37,6 +40,7 @@ internal sealed class Options
     public bool Online{get;set;}
     public bool HideSpoilers{get;set;}=true;
     public int Threshold{get;set;}=90;
+    public string[] HomeOrder{get;set;}=[];
     public bool Automatic{get;set;}=true;
     public bool Pause{get;set;}
     public bool PauseWhileGaming{get;set;}=true;

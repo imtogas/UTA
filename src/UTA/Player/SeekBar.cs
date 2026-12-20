@@ -19,17 +19,26 @@ public partial class PlayerWindow
         if(new DriveInfo(Path.GetPathRoot(path)!).DriveType!=DriveType.Fixed)return null;
         Engine.Share.ClipTranscoder.Load(AppContext.BaseDirectory);
         using var grab=new Engine.Share.FrameGrabber(path);
-        return grab.Grab(seconds,192,exact:false)?.ToBitmap();
+        var frame=grab.Grab(seconds,224,exact:false);
+        return frame is {Height:<=448}?frame.ToBitmap():null;
     }
 
+    readonly Dictionary<int,BitmapSource> recentFrames=[];
     Action closeSeekStamp=null!;
+    void ClearPreview()
+    {
+        closeSeekStamp();
+        recentFrames.Clear();
+    }
     void ConfigureSeek()
     {
-        var stamp=new ToolTip{PlacementTarget=Seek,Placement=PlacementMode.Relative,VerticalOffset=-34, StaysOpen=true};
-        var picture=new Image{Width=192,Height=108,Visibility=Visibility.Collapsed};
-        var label=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center};
+        var stamp=new ToolTip{PlacementTarget=Seek,Placement=PlacementMode.Relative,VerticalOffset=-38,StaysOpen=true,
+            Background=Brush("#10171E"),BorderBrush=Brush("#374650"),Padding=new(5)};
+        var picture=new Image{Width=224,Height=126,Visibility=Visibility.Collapsed,Stretch=System.Windows.Media.Stretch.Uniform};
+        var label=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,Foreground=Brush("#76EBC2"),FontSize=14,
+            Margin=new(5,3,5,2),FontWeight=FontWeights.SemiBold,FlowDirection=FlowDirection.LeftToRight};
         stamp.Content=new StackPanel{Children={picture,label}};
-        var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(340)};
+        var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(185)};
         int version=0;
         bool busy=false;
         double target=0,x=0;
@@ -37,7 +46,18 @@ public partial class PlayerWindow
         void ClearPicture()
         {
             version++;delay.Stop();picture.Source=null;picture.Visibility=Visibility.Collapsed;
-            stamp.VerticalOffset=-34;
+            stamp.VerticalOffset=-38;
+            target=-1;
+        }
+        void Position()
+        {
+            double half=picture.Source==null?41:119;
+            stamp.HorizontalOffset=Math.Clamp(x-half,0,Math.Max(0,Seek.ActualWidth-2*half));
+            stamp.VerticalOffset=picture.Source==null?-38:-166;
+        }
+        void Display(BitmapSource frame)
+        {
+            picture.Source=frame;picture.Visibility=Visibility.Visible;Position();
         }
         void CloseStamp(){ClearPicture();stamp.IsOpen=false;}
         closeSeekStamp=CloseStamp;
@@ -52,15 +72,15 @@ public partial class PlayerWindow
             {
                 var frame=await Task.Run(()=>PreviewFrame(path,at));
                 if(frame==null||request!=version||!stamp.IsOpen||ending||state?.Path!=path||!prefs.SeekPreview)return;
-                picture.Source=frame;picture.Visibility=Visibility.Visible;
-                stamp.VerticalOffset=-150;
-                stamp.HorizontalOffset=Math.Clamp(x-105,0,Math.Max(0,Seek.ActualWidth-210));
+                if(recentFrames.Count>=18)recentFrames.Remove(recentFrames.Keys.First());
+                recentFrames[(int)at]=frame;
+                Display(frame);
             }
             catch(Exception ex) when(ex is not OutOfMemoryException){ /* Time alone remains available. */ }
             finally{busy=false;}
         };
         Deactivated+=(_,_)=>CloseStamp();
-        Closed+=(_,_)=>CloseStamp();
+        Closed+=(_,_)=>ClearPreview();
         double previewAt=double.NaN;
         void Select(MouseEventArgs e)
         {
@@ -68,13 +88,18 @@ public partial class PlayerWindow
             var timestamp=SeekAt(point.X);
             if(dragging)Seek.Value=timestamp;
             if(state?.Duration is not >0){CloseStamp();return;}
-            ClearPicture();
             label.Text=Clock(timestamp);
-            if(prefs.SeekPreview&&!dragging&&state.Path.Length>0)
+            x=point.X;
+            int second=(int)Math.Floor(timestamp);
+            if(!prefs.SeekPreview||dragging||state.Path.Length==0)ClearPicture();
+            else if(file!=state.Path||target!=second||!stamp.IsOpen)
             {
-                target=timestamp;file=state.Path;x=point.X;delay.Start();
+                ClearPicture();
+                target=second;file=state.Path;
+                if(recentFrames.TryGetValue(second,out var cached))Display(cached);
+                else delay.Start();
             }
-            stamp.HorizontalOffset=Math.Clamp(point.X-26,0,Math.Max(0,Seek.ActualWidth-55));
+            Position();
             if(!stamp.IsOpen)stamp.IsOpen=true;
             Wake();
         }
@@ -123,7 +148,7 @@ public partial class PlayerWindow
     void SeekFeedback(double from,double to)
     {
         var diff=Math.Round(to-from);
-        if(diff!=0)Feedback($"{(diff>0?"+":"−")}{Clock(Math.Abs(diff))}   ·   {Clock(to)}");
+        if(diff!=0)Feedback($"{(diff>0?"▶▶  +":"◀◀  −")}{Clock(Math.Abs(diff))}     •     {Clock(to)}");
     }
     void JumpTo(double seconds)
     {

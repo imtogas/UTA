@@ -1,7 +1,7 @@
 <Window x:Class="UTA.Player.PlayerWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:p="clr-namespace:UTA.Ui" Icon="/UTA;component/Assets/Branding/UTA.ico" Title="UTA Player" Width="1150" Height="735" MinWidth="750" MinHeight="465"
-    WindowStartupLocation="CenterScreen" Background="#0E131A" Foreground="#F3F6FA" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True"
+    WindowStartupLocation="CenterScreen" Background="#101114" Foreground="#F3F6FA" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True"
     WindowStyle="None" AllowDrop="True" Drop="DropFiles" PreviewKeyDown="Keys" Closing="OnClosing">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
@@ -14,16 +14,21 @@
         <SolidColorBrush x:Key="ToolTipBackground" Color="#23262C"/>
         <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#23262C"/>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="MinHeight" Value="36"/>
+            <EventSetter Event="Loaded" Handler="StyleDropdown"/>
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Background" Value="#23262C"/>
             <Setter Property="BorderBrush" Value="#41444A"/>
         </Style>
         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-            <Setter Property="Background" Value="#202B38"/>
+            <Setter Property="Background" Value="#21242A"/>
             <Setter Property="BorderBrush" Value="#41444A"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style x:Key="PreferenceSwitch" TargetType="CheckBox">
+            <EventSetter Event="Checked" Handler="SlideSwitch"/>
+            <EventSetter Event="Unchecked" Handler="SlideSwitch"/>
             <Setter Property="Foreground" Value="#E4E9F1"/>
             <Setter Property="Margin" Value="7,6"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -40,23 +45,24 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="SwitchTrack" Property="Background" Value="#65F3B9"/>
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="#65DFB2"/>
                                 <Setter TargetName="SwitchKnob" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="SwitchKnob" Property="Fill" Value="#102625"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="SwitchFrame" Property="BorderBrush" Value="#65F3B9"/>
+                                <Setter TargetName="SwitchFrame" Property="BorderBrush" Value="#65DFB2"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="SwitchFrame" Property="Background" Value="#222B37"/>
+                                <Setter TargetName="SwitchFrame" Property="Background" Value="#282C32"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <SolidColorBrush x:Key="Mint" Color="#65E7B9"/>
+        <SolidColorBrush x:Key="Mint" Color="#65DFB2"/>
         <Style TargetType="Button">
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="PressFace"/>
             <Setter Property="Foreground" Value="#E4E9F1"/>
             <Setter Property="Background" Value="#1B1D22"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -83,10 +89,10 @@
         </Style>
         <Style x:Key="Bare" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Padding" Value="8"/><Setter Property="Background" Value="Transparent"/>
-            <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#34404D"/></Trigger></Style.Triggers>
+            <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#303339"/></Trigger></Style.Triggers>
         </Style>
     </Window.Resources>
-    <Grid x:Name="Shell" Background="#0E131A">
+    <Grid x:Name="Shell" Background="#101114">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid x:Name="TopBar" Height="62" Margin="14,0,10,0" Background="Transparent" MouseLeftButtonDown="DragTitle">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -105,29 +111,19 @@
             <Grid Background="Black" x:Name="Screen" ClipToBounds="True">
                 <WindowsFormsHost x:Name="Host" Visibility="Collapsed" Focusable="False"/>
                 <Grid x:Name="Landing" ClipToBounds="True">
-                    <Grid.Background><LinearGradientBrush StartPoint=".5,0" EndPoint=".5,1">
-                        <GradientStop Color="#101114"/><GradientStop Color="#102435" Offset=".48"/><GradientStop Color="#174F51" Offset=".78"/><GradientStop Color="#0B1621" Offset="1"/>
-                    </LinearGradientBrush></Grid.Background>
-                    <Viewbox Stretch="UniformToFill" VerticalAlignment="Bottom" IsHitTestVisible="False">
-                        <Canvas Width="1150" Height="580">
-                            <Ellipse Width="560" Height="560" Canvas.Left="630" Canvas.Top="22">
-                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#4075FFE6"/><GradientStop Color="#0065ECD2" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                    <Grid.Background><SolidColorBrush Color="#090E12"/></Grid.Background>
+                    <Viewbox IsHitTestVisible="False" Stretch="UniformToFill">
+                        <Canvas Width="1440" Height="800">
+                            <Ellipse Width="1330" Height="1150" Canvas.Left="-645" Canvas.Top="-710">
+                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#6B22BB93"/><GradientStop Color="#0022BB93" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
                             </Ellipse>
-                            <Ellipse Width="152" Height="152" Canvas.Left="838" Canvas.Top="194">
-                                <Ellipse.Fill><LinearGradientBrush StartPoint=".5,0" EndPoint=".5,1"><GradientStop Color="#C7FFEE"/><GradientStop Color="#5DCEC2" Offset="1"/></LinearGradientBrush></Ellipse.Fill>
+                            <Ellipse Width="1520" Height="1190" Canvas.Left="725" Canvas.Top="336">
+                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#75219C91"/><GradientStop Color="#00219C91" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
                             </Ellipse>
-                            <Path Stroke="#8CBFC6" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M100,83 h1 M190,135 h1 M332,186 h1 M754,105 h1 M890,79 h1 M813,174 h1 M1035,140 h1 M964,190 h1 M84,265 h1 M440,76 h1 M653,151 h1 M412,250 h1 M1068,235 h1"/>
-                            <Path Stroke="#7BCAFFEE" StrokeThickness="1" Data="M230,150 l100,-45 M213,142 l86,-39 M930,160 l56,-25"/>
-                            <Path Fill="#4C94A0" Opacity=".4" Data="M0,321 L140,248 220,308 345,260 565,425 722,340 816,300 946,337 1102,234 1150,246 V580 H0 Z"/>
-                            <Path Fill="#24555F" Data="M0,244 L70,292 137,280 305,340 374,329 590,424 730,370 824,338 850,340 1038,273 1080,292 1150,266 V580 H0Z"/>
-                            <Path Fill="#163D4B" Data="M0,234 L90,315 116,312 188,348 228,362 268,356 430,418 601,450 783,399 890,383 973,347 1040,350 1150,306 V580 H0Z"/>
-                            <Path Fill="#0E2939" Data="M0,300 L50,358 96,370 150,398 260,430 318,454 494,486 740,475 939,435 1050,381 1087,390 1150,363 V580 H0Z"/>
-                            <Path Fill="#0B1D29" Data="M0,379 Q240,505 570,504 Q951,510 1150,393 V580 H0Z"/>
-                            <Path Fill="#0B141F" Data="M0,440 Q246,551 648,540 L920,512 1150,451 V580 H0Z"/>
+                            <Image x:Name="Rhythm" Width="1440" Height="800" Stretch="Fill"/>
                         </Canvas>
                     </Viewbox>
-                    <Border Background="#40111A21"/>
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,8">
+                    <StackPanel x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,8">
                         <Image Source="/UTA;component/Assets/Branding/UTA-Mark.png" Width="96" Height="96" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="U  T  A" FontSize="31" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,7,0,0" FlowDirection="LeftToRight"/>
                         <TextBlock Text="Every moment has a rhythm." FontSize="16" HorizontalAlignment="Center" FlowDirection="LeftToRight" Foreground="{StaticResource Mint}" Margin="0,4,0,7"/>
@@ -137,7 +133,7 @@
                     </StackPanel>
                 </Grid>
             </Grid>
-            <Border x:Name="Side" Grid.Column="1" Width="326" Background="#19222D" Visibility="Collapsed">
+            <Border x:Name="Side" Grid.Column="1" BorderBrush="#303238" BorderThickness="1,0,0,0" Width="340" Background="#181A1E" Visibility="Collapsed">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="18,15,12,6">
                         <Button Style="{StaticResource Bare}" DockPanel.Dock="Right" Click="HideSide"><p:PhIcon Kind="x" Size="18"/></Button>
@@ -149,21 +145,29 @@
                 </DockPanel>
             </Border>
         </Grid>
-        <StackPanel Grid.Row="2">
+        <StackPanel x:Name="Alerts" Grid.Row="2">
         <StackPanel x:Name="EpisodeActions" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed" Margin="4">
             <Button x:Name="SkipPart" Click="SkipChapter" Foreground="{StaticResource Mint}"/>
             <Button x:Name="PlayFollowing" Click="PlayFollowingNow" Style="{StaticResource Primary}" Padding="14,8"/>
             <Button x:Name="CancelFollowing" Click="CancelOnce"/>
         </StackPanel>
-        <Border x:Name="Notice" HorizontalAlignment="Center" MaxWidth="620" CornerRadius="12" BorderBrush="#354B49" BorderThickness="1" Background="#1A282B" Margin="12,4" Visibility="Collapsed" Padding="16,9">
+        <Border x:Name="Notice" HorizontalAlignment="Center" MaxWidth="620" CornerRadius="12" BorderBrush="#354B49" BorderThickness="1" Background="#23262C" Margin="12,4" Visibility="Collapsed" Padding="16,9">
             <TextBlock x:Name="Message" Foreground="#B6F5EA" TextWrapping="Wrap" MaxHeight="68" TextAlignment="Center"/>
         </Border>
         </StackPanel>
         <Grid Grid.Row="3" x:Name="Transport" Margin="17,6,17,10">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <DockPanel>
-                <TextBlock x:Name="Elapsed" DockPanel.Dock="Left" Text="00:00" VerticalAlignment="Center" FontFamily="Consolas" Margin="0,0,12,0"/>
-                <TextBlock x:Name="Total" DockPanel.Dock="Right" Text="00:00" VerticalAlignment="Center" FontFamily="Consolas" Margin="12,0,0,0" Foreground="#A5B5CA"/>
+            <Border Grid.RowSpan="2" CornerRadius="16" BorderThickness="1" BorderBrush="#484D5157" Margin="-7,-3,-7,-3">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#ED25282D" Offset="0"/>
+                        <GradientStop Color="#DE191B20" Offset="1"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+            <DockPanel Margin="7,0">
+                <TextBlock FontSize="14" x:Name="Elapsed" DockPanel.Dock="Left" Text="00:00" VerticalAlignment="Center" FontFamily="Consolas" Margin="0,0,12,0"/>
+                <TextBlock FontSize="14" x:Name="Total" DockPanel.Dock="Right" Text="00:00" VerticalAlignment="Center" FontFamily="Consolas" Margin="12,0,0,0" Foreground="#A5B5CA"/>
                 <Slider x:Name="Seek" Minimum="0" Maximum="1" Height="30" VerticalAlignment="Center" Foreground="{StaticResource Mint}" FlowDirection="LeftToRight" SmallChange="5" LargeChange="30" AutomationProperties.Name="Playback position">
                     <Slider.Template>
                         <ControlTemplate TargetType="Slider">

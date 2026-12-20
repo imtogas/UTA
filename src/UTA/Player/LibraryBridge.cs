@@ -69,7 +69,7 @@ public partial class PlayerWindow
                 if(old.Worker!=null)await old.Worker;
                 if(ending)return;
             }
-            engine=null;state=null;details=null;currentPlan=null;Idle();
+            FlushPicture();engine=null;state=null;details=null;currentPlan=null;Idle();
             if(visit!=null){returning=false;RestoreVisit(visit);return;}
             var view=EnsureHub();
             if(target=="episodes"||target=="back"&&current is {Length:>0})view.Episodes(current);

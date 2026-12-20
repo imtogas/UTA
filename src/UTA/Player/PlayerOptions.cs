@@ -7,58 +7,86 @@ namespace UTA.Player;
 
 public partial class PlayerWindow
 {
+    Picture? titlePicture;
+    Picture ActivePicture=>titlePicture??prefs.For(category);
+    readonly System.Windows.Threading.DispatcherTimer pictureSave=new(){Interval=TimeSpan.FromMilliseconds(400)};
+    void FlushPicture()
+    {
+        if(!pictureSave.IsEnabled)return;
+        pictureSave.Stop();
+        try{if(titlePicture!=null)currentPlan?.StorePicture(titlePicture);}
+        catch(Exception ex){Error(ex.Message);}
+    }
+    void SaveSliders()
+    {
+        if(titlePicture==null)return;
+        pictureSave.Stop();pictureSave.Start();
+    }
+    void PictureChanged(){SaveSliders();FlushPicture();ApplyPicture();}
+    void SelectQuality(string preset)
+    {
+        var picture=ActivePicture.Select(preset);
+        if(titlePicture!=null)titlePicture=picture;
+        else prefs.Pictures[category]=picture;
+        PictureChanged();
+    }
     void ApplyPicture()
     {
-        var copy=prefs.For(category).Copy();
+        var copy=ActivePicture.Copy();
         engine?.Send(copy.Apply);
     }
     void PictureSelection()
     {
         string[] categories=["general","anime","movies","series"];
-        Choice(L("ملف المحتوى","Content profile"),
+        if(titlePicture!=null && currentPlan is {} plan)
+        {
+            Label(L("التعديلات تُحفظ لهذا العمل فقط","Changes apply to this title only"),true);
+            Row(L("استخدام إعدادات الفئة","Use category defaults"),()=>{
+                pictureSave.Stop();plan.StorePicture(null);
+                titlePicture=prefs.For(category).Copy();ApplyPicture();DrawPane();
+            });
+        }
+        else Choice(L("ملف المحتوى","Content profile"),
             [L("عام","General"),L("أنمي","Anime"),L("أفلام","Movies"),L("مسلسلات","Series")],
             Array.IndexOf(categories,category),i=>{category=categories[i];ApplyPicture();DrawPane();});
-        var picture=prefs.For(category);
+        var picture=ActivePicture;
         Choice(L("تحسين الصورة","Picture preset"),Picture.Presets,Array.IndexOf(Picture.Presets,picture.Preset),i=>{
-            prefs.Pictures[category]=new Picture{
-                Preset=Picture.Presets[i],Custom=picture.Custom,Deband=i==5,Scale=i==5?"ewa_lanczossharp":"spline36",
-                Sharpness=i==5?.12:0,Tone=picture.Tone,Sdr=picture.Sdr};
-            ApplyPicture(); DrawPane();
+            SelectQuality(Picture.Presets[i]);DrawPane();
         },true,"sparkle");
         Label(PresetDescription(picture.Preset));
     }
     void ImagePane()
     {
         PictureSelection();
-        var picture=prefs.For(category);
+        var picture=ActivePicture;
         if(picture.Preset=="Custom")
         {
             foreach(string path in picture.Custom) Label(Path.GetFileName(path),true);
             Row("FSRCNNX   ·   2×",()=>{
                 picture.Custom=[Path.Combine(AppContext.BaseDirectory,"Shaders","FSRCNNX_x2_8-0-4-1.glsl")];
-                ApplyPicture(); DrawPane();
+                PictureChanged(); DrawPane();
             });
             Row(L("اختيار ملفات GLSL","Select GLSL shaders"),()=>{
                 var paths=Pick("Shaders|*.glsl;*.hook");
-                if(paths.Length>0){picture.Custom=paths;ApplyPicture();DrawPane();}
+                if(paths.Length>0){picture.Custom=paths;PictureChanged();DrawPane();}
             });
-            Row(L("مسح القائمة","Clear chain"),()=>{picture.Custom=[];ApplyPicture();DrawPane();});
+            Row(L("مسح القائمة","Clear chain"),()=>{picture.Custom=[];PictureChanged();DrawPane();});
         }
         if(picture.Preset.StartsWith("Anime4K"))
             Label(L("يختلف تأثير التكبير باختلاف دقة المصدر وحجم العرض.","Upscaling depends on the source and display size."));
         Row(TitleFor("info"),()=>Switch("info"));
         string[] scale=["bilinear","bicubic","spline36","lanczos","ewa_lanczossharp"];
-        Choice(L("التحجيم","Scaling"),scale,Array.IndexOf(scale,picture.Scale),i=>{picture.Scale=scale[i];engine?.Set("scale",scale[i]);},true);
-        Flag(L("تنعيم التدرجات","Debanding"),picture.Deband,v=>{picture.Deband=v;engine?.Set("deband",v?"yes":"no");});
-        Flag(L("تقليل التشويش","Denoising"),picture.Denoise,v=>{picture.Denoise=v;ApplyPicture();});
-        Range(L("الحدّة","Sharpening"),0,1,.05,picture.Sharpness,v=>{picture.Sharpness=v;engine?.Set("sharpen",Mpv.F(v));});
-        Range(L("السطوع","Brightness"),-100,100,1,picture.Brightness,v=>{picture.Brightness=(int)v;engine?.Set("brightness",Mpv.F(v));});
-        Range(L("التباين","Contrast"),-100,100,1,picture.Contrast,v=>{picture.Contrast=(int)v;engine?.Set("contrast",Mpv.F(v));});
-        Range(L("التشبع","Saturation"),-100,100,1,picture.Saturation,v=>{picture.Saturation=(int)v;engine?.Set("saturation",Mpv.F(v));});
+        Choice(L("التحجيم","Scaling"),scale,Array.IndexOf(scale,picture.Scale),i=>{picture.Scale=scale[i];SaveSliders();engine?.Set("scale",scale[i]);},true);
+        Flag(L("تنعيم التدرجات","Debanding"),picture.Deband,v=>{picture.Deband=v;SaveSliders();engine?.Set("deband",v?"yes":"no");});
+        Flag(L("تقليل التشويش","Denoising"),picture.Denoise,v=>{picture.Denoise=v;PictureChanged();});
+        Range(L("الحدّة","Sharpening"),0,1,.05,picture.Sharpness,v=>{picture.Sharpness=v;SaveSliders();engine?.Set("sharpen",Mpv.F(v));});
+        Range(L("السطوع","Brightness"),-100,100,1,picture.Brightness,v=>{picture.Brightness=(int)v;SaveSliders();engine?.Set("brightness",Mpv.F(v));});
+        Range(L("التباين","Contrast"),-100,100,1,picture.Contrast,v=>{picture.Contrast=(int)v;SaveSliders();engine?.Set("contrast",Mpv.F(v));});
+        Range(L("التشبع","Saturation"),-100,100,1,picture.Saturation,v=>{picture.Saturation=(int)v;SaveSliders();engine?.Set("saturation",Mpv.F(v));});
         string[] tones=["auto","bt.2390","spline","reinhard","hable","clip"];
-        Choice("HDR · Tone mapping",tones,Array.IndexOf(tones,picture.Tone),i=>{picture.Tone=tones[i];ApplyPicture();},true);
-        Flag(L("تحويل HDR إلى SDR","Force SDR output"),picture.Sdr,v=>{picture.Sdr=v;ApplyPicture();});
-        Label(L("يحفظ المشغّل تعديلات كل فئة. افتح الفئة المناسبة عند المشاهدة.","Changes are saved per category. Select your category when watching."));
+        Choice("HDR · Tone mapping",tones,Array.IndexOf(tones,picture.Tone),i=>{picture.Tone=tones[i];PictureChanged();},true);
+        Flag(L("تحويل HDR إلى SDR","Force SDR output"),picture.Sdr,v=>{picture.Sdr=v;PictureChanged();});
+        if(titlePicture==null)Label(L("يحفظ المشغّل تعديلات كل فئة. افتح الفئة المناسبة عند المشاهدة.","Changes are saved per category. Select your category when watching."));
     }
 
     static void OpenPath(string path)=>Process.Start(new ProcessStartInfo(path){UseShellExecute=true});

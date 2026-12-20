@@ -180,5 +180,19 @@ internal sealed class Picture
         m.Set("target-trc",Sdr?"bt.1886":"auto");
         m.Set("target-prim",Sdr?"bt.709":"auto");
     }
-    public Picture Copy() => (Picture)MemberwiseClone();
+    public Picture Copy()
+    {
+        var copy=(Picture)MemberwiseClone();
+        copy.Custom=[..Custom];
+        return copy;
+    }
+    internal Picture Select(string preset)=>new(){
+        Preset=preset,Custom=[..Custom],Tone=Tone,Sdr=Sdr,
+        Deband=preset=="Cinema",Sharpness=preset=="Cinema"?.12:0,
+        Scale=preset=="Cinema"?"ewa_lanczossharp":"spline36"
+    };
+    internal string NextAnimeQuality()=>Preset switch{
+        "Anime4K Performance"=>"Anime4K Balanced","Anime4K Balanced"=>"Anime4K High",
+        "Anime4K High"=>"Anime4K Ultra","Anime4K Ultra"=>"Original",_=>"Anime4K Performance"
+    };
 }

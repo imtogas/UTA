@@ -16,7 +16,9 @@ internal static class WorkspaceDialog
             FlowDirection=arabic?FlowDirection.RightToLeft:FlowDirection.LeftToRight
         };
         if(owner?.IsVisible==true)window.Owner=owner;
-        var content=new StackPanel{Margin=new(24)};
+        var content=new StackPanel{Margin=new(26)};
+        content.Children.Add(new TextBlock{Text=question?(arabic?"تأكيد الإجراء":"Confirm action"):"UTA",
+            FontSize=21,FontWeight=FontWeights.SemiBold,Margin=new(0,0,0,12)});
         window.Content=content;
         if(owner is PlayerWindow player)
         {

@@ -1,7 +1,7 @@
 #Requires -Version 7
 param(
     [string]$Iscc,
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.0.1',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.1.0',
     [switch]$InstallerOnly
 )
 $ErrorActionPreference='Stop'

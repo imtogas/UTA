@@ -10,17 +10,31 @@ public partial class PlayerWindow
 {
     static SolidColorBrush Brush(string value)=>new((Color)ColorConverter.ConvertFromString(value));
     TextBlock? info;
+    void SetMiniControls()
+    {
+        foreach(var control in new UIElement[]{volume,speed,shot})
+            control.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
+        previousEpisode.Padding=nextEpisode.Padding=mini?new(4,6,4,6):new(8);
+        Transport.Margin=mini?new(10,0,10,5):new(17,6,17,10);
+        playButton.Padding=mini?new(10,6,10,6):new(14,10,14,10);
+        playButton.Margin=mini?new(3,0,3,0):new(9,0,9,0);
+        miniToggle.ToolTip=mini?L("استعادة النافذة   Esc","Restore window   Esc"):L("المشغّل المصغر","Mini player");
+        System.Windows.Automation.AutomationProperties.SetName(miniToggle,miniToggle.ToolTip.ToString()!);
+        miniToggle.Foreground=Brush(mini?"#65E7B9":"#E4E9F1");
+    }
+    Button shot=null!,previousEpisode=null!,nextEpisode=null!,playButton=null!,miniToggle=null!;
     void Headers()
     {
         foreach(var group in new[]{Actions,Buttons,Sound,Views,OpenActions})group.Children.Clear();
         Stage.FlowDirection=Pane.FlowDirection=Side.FlowDirection=OpenActions.FlowDirection=prefs.Arabic?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
         Screen.FlowDirection=FlowDirection.LeftToRight;
         Hint.Text=L("اسحب فيديو هنا أو افتح ملفًا من جهازك","Drop a video here or open a local file");
-        FileTitle.Text=state?.Path is {Length:>0} path?Path.GetFileName(path):"Player";
+        FileTitle.Text=NowPlaying(state?.Path);
+        LayoutChrome();
         Last();
         Button Btn(Panel parent,string glyph,string title,Action action,string? label=null,bool primary=false)
         {
-            var icon=new PhIcon{Kind=glyph,Size=primary?23:20,VerticalAlignment=VerticalAlignment.Center};
+            var icon=new PhIcon{Kind=glyph,Size=primary?23:19,VerticalAlignment=VerticalAlignment.Center};
             var btn = new Button{ToolTip=title,Content=icon,Style=(Style)FindResource(primary?"Primary":"Bare"),Focusable=false};
             System.Windows.Automation.AutomationProperties.SetName(btn,title);
             if(label!=null)
@@ -30,7 +44,7 @@ public partial class PlayerWindow
                 row.Children.Add(icon);
                 row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new(10,0,10,0)});
                 btn.Content=row;
-                if(!primary){btn.Background=Brush("#293E4B");btn.Padding=new(15,12,10,12);}
+                if(!primary){btn.Background=Brush("#25282E");btn.Padding=new(15,12,10,12);}
             }
             btn.Click+=(_,_)=>{Wake();action();};
             parent.Children.Add(btn);return btn;
@@ -47,7 +61,7 @@ public partial class PlayerWindow
         Btn(Actions,"folder-open",open+"   Ctrl+O",()=>Choose());
         Btn(Actions,"film-strip",TitleFor("list"),()=>Switch("list"));
         Btn(Actions,"closed-captioning",TitleFor("tracks"),()=>Switch("tracks"));
-        Btn(Actions,"sparkle",TitleFor("image"),()=>Switch("image"));
+        Btn(Actions,"sparkle",TitleFor("image")+"   Ctrl+J",()=>Switch("image"));
         Btn(Actions,"gauge",TitleFor("info"),()=>Switch("info"));
         Btn(Actions,"gear-six",TitleFor("basic"),()=>Switch("basic-video"));
         var lang=new Button{Content=prefs.Arabic?"EN":"عربي",Style=(Style)FindResource("Bare"),FontWeight=FontWeights.SemiBold};
@@ -58,20 +72,21 @@ public partial class PlayerWindow
         Btn(Actions,"square",L("تكبير","Maximize"),Maximize);
         Btn(Actions,"x",L("إغلاق","Close"),Close);
         speaker=(PhIcon)Btn(Sound,"speaker-high",L("كتم الصوت","Mute"),()=>{if(engine!=null)engine.Cmd("cycle","mute");else {prefs.Mute=!prefs.Mute;speaker.Kind=prefs.Mute?"speaker-slash":"speaker-high";}}).Content;
-        volume=new Slider{Minimum=0,Maximum=100,Value=prefs.Volume,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center,Width=94,Focusable=false};
+        volume=new Slider{Minimum=0,Maximum=100,Value=prefs.Volume,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center,Width=94,Foreground=Brush("#65DFB2"),Focusable=false};
         volume.ValueChanged+=(_,_)=>{ if(!syncing){prefs.Volume=volume.Value; engine?.Set("volume",Mpv.F(volume.Value));}};
         Sound.Children.Add(volume);
-        Btn(Buttons,"skip-back",L("السابق","Previous"),()=>Step(-1));
+        previousEpisode=Btn(Buttons,"skip-back",L("السابق","Previous"),()=>Step(-1));
         Btn(Buttons,"arrow-counter-clockwise",L("رجوع 10 ثوانٍ","Back 10 s"),()=>JumpBy(-10));
-        var main=Btn(Buttons,"play",L("تشغيل أو إيقاف","Play or pause")+"   Space",Toggle,null,true);
+        var main=playButton=Btn(Buttons,"play",L("تشغيل أو إيقاف","Play or pause")+"   Space",Toggle,null,true);
         main.Padding=new(14,10,14,10);main.Margin=new(9,0,9,0);play=(PhIcon)main.Content;
         Btn(Buttons,"arrow-clockwise",L("تقديم 10 ثوانٍ","Forward 10 s"),()=>JumpBy(10));
-        Btn(Buttons,"skip-forward",L("التالي","Next"),()=>Step(1));
+        nextEpisode=Btn(Buttons,"skip-forward",L("التالي","Next"),()=>Step(1));
         speed=new Button{Content="1×",Style=(Style)FindResource("Bare"),ToolTip=TitleFor("view"),Focusable=false};
         speed.Click+=(_,_)=>Switch("view");Views.Children.Add(speed);
-        Btn(Views,"camera",L("التقاط صورة","Screenshot"),()=>engine?.Cmd("screenshot","subtitles"));
-        Btn(Views,"app-window",L("المشغّل المصغر","Mini player"),Mini);
+        shot=Btn(Views,"camera",L("التقاط صورة","Screenshot"),()=>engine?.Cmd("screenshot","subtitles"));
+        miniToggle=Btn(Views,"app-window",L("المشغّل المصغر","Mini player"),Mini);
         Btn(Views,"corners-out",L("ملء الشاشة","Fullscreen")+"   F",Full);
+        SetMiniControls();
     }
     void Step(int delta)
     {
@@ -139,7 +154,7 @@ public partial class PlayerWindow
             case "info":
                 info=Label(details?.Info??"—",true);
                 info.FlowDirection=FlowDirection.LeftToRight;info.FontFamily=new("Consolas");info.LineHeight=23;
-                Row(TitleFor("image"),()=>Switch("image"));
+                Row(TitleFor("image")+"   Ctrl+J",()=>Switch("image"));
                 break;
             case "advanced": AdvancedPane(); break;
         }
@@ -153,8 +168,8 @@ public partial class PlayerWindow
     Button Row(string text,Action action,bool selected=false)
     {
         var btn=new Button{Content=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Stretch,
-            HorizontalAlignment=HorizontalAlignment.Stretch,Padding=new(12,10,12,10),Margin=new(0,3,0,3)};
-        if(selected){btn.Foreground=Brush("#64EFCD");btn.Background=Brush("#163833");}
+            HorizontalAlignment=HorizontalAlignment.Stretch,Background=Brush("#22252B"),Padding=new(14,11,14,11),Margin=new(0,3,0,3)};
+        if(selected){btn.Foreground=Brush("#79EBC2");btn.Background=Brush("#183A32");}
         btn.Click+=(_,_)=>{
             try{action();}catch(Exception ex){Error(ex.Message);}
         };
@@ -186,7 +201,7 @@ public partial class PlayerWindow
         var heading=new DockPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new(0,4,4,4)};
         heading.Children.Add(new PhIcon{Kind=icon,Size=19,Foreground=Brush("#65E7B9"),Margin=new(0,0,11,0),VerticalAlignment=VerticalAlignment.Center});
         heading.Children.Add(new TextBlock{Text=title,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
-        combo.Foreground=Brush("#65E7B9");combo.Background=Brush("#18232D");combo.BorderBrush=Brush("#2A3744");
+        combo.Foreground=Brush("#65E7B9");combo.Background=Brush("#23262C");combo.BorderBrush=Brush("#393D44");
         System.Windows.Automation.AutomationProperties.SetName(combo,title);
         row.Children.Add(heading);row.Children.Add(combo);
         row.SizeChanged+=(_,e)=>{
@@ -195,7 +210,7 @@ public partial class PlayerWindow
             Grid.SetColumnSpan(heading,compact?2:1);
             Grid.SetColumn(combo,compact?0:1);Grid.SetColumnSpan(combo,compact?2:1);Grid.SetRow(combo,compact?1:0);
         };
-        SettingsTarget.Children.Add(new Border{Child=row,BorderThickness=new(0,0,0,1),BorderBrush=Brush("#2A3744")});
+        SettingsTarget.Children.Add(new Border{Child=row,BorderThickness=new(0,0,0,1),BorderBrush=Brush("#393D44")});
     }
     void Range(string title,double min,double max,double step,double value,Action<double> change)
     {

@@ -8,8 +8,19 @@ using UTA.Player;
 
 namespace UTA.Library;
 
-internal sealed record Episode(int Season,int Number,string Title,int Minutes,string Still,string Summary);
-internal sealed record Meta(string Title,string Original,string Description,string Year,string Rating,string Genres,string Status,int Minutes,int Seasons,int Total,string Poster,string Backdrop,string Url,string[] Names,List<Episode> Episodes);
+internal sealed record Episode(int Season,int Number,string Title,int Minutes,string Still,string Summary)
+{
+    public DateOnly? AirDate {get;init;}
+}
+internal sealed record Meta(string Title,string Original,string Description,string Year,string Rating,string Genres,string Status,int Minutes,int Seasons,int Total,string Poster,string Backdrop,string Url,string[] Names,List<Episode> Episodes)
+{
+    public string CollectionId {get;init;}="";
+    public string CollectionName {get;init;}="";
+    public string[] Posters {get;init;}=[];
+    public Episode? Scheduled {get;init;}
+    public Episode? Next(DateOnly today)=>Episodes.Append(Scheduled)
+        .OfType<Episode>().Where(e=>e.AirDate>=today && e.Number>0 && e.Season>0).OrderBy(e=>e.AirDate).FirstOrDefault();
+}
 internal record MatchOption(string Provider,int Id,string Title,string Year,string Original,string[]? Aliases=null);
 
 internal enum FetchIssue { None, Offline, NoMatch, Unclear, Unavailable, TokenRequired, TokenRejected, Review, ArtworkMissing, ArtworkUnavailable }
@@ -56,6 +67,8 @@ internal static class Metadata
         return JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct))??new JsonArray();
     }
     static string S(JsonNode? n)=>n?.ToString()??"";
+    static DateOnly? AirDate(JsonNode? n)=>DateOnly.TryParseExact(S(n),"yyyy-MM-dd",
+        System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var date)?date:null;
     static int N(JsonNode? n)=>int.TryParse(S(n),out var v)?v:0;
     static string Year(JsonNode? n)=>S(n).Split('-')[0];
     static string Plain(JsonNode? n)=>WebUtility.HtmlDecode(Regex.Replace(S(n),@"<[^>]*>",""));
@@ -120,13 +133,13 @@ internal static class Metadata
             try{
                 var tags=(await Json($"{Kitsu}/{opt.Id}/genres",ct))["data"]!.AsArray();
                 genres=string.Join(" · ",tags.Select(x=>S(x?["attributes"]?["name"])));
-                for(int offset=0;offset<Math.Min(total,100)&&!GameMode.Busy;offset+=20)
+                for(int offset=0;offset<(total>0?Math.Min(total,100):20)&&!GameMode.Busy;offset+=20)
                 {
                     var rows=(await Json($"{Kitsu}/{opt.Id}/episodes?page%5Blimit%5D=20&page%5Boffset%5D={offset}",ct))["data"]!.AsArray();
                     foreach(var row in rows)
                     {
                         var x=row!["attributes"]!;
-                        episodes.Add(new(Math.Max(1,N(x["seasonNumber"])),N(x["number"]),S(x["canonicalTitle"]),N(x["length"]),S(x["thumbnail"]?["small"]),Plain(x["synopsis"])));
+                        episodes.Add(new(Math.Max(1,N(x["seasonNumber"])),N(x["number"]),S(x["canonicalTitle"]),N(x["length"]),S(x["thumbnail"]?["small"]),Plain(x["synopsis"])){AirDate=AirDate(x["airdate"])});
                     }
                     if(rows.Count<20)break;
                 }
@@ -142,16 +155,20 @@ internal static class Metadata
             foreach(var row in data["episodes"]!.AsArray())
             {
                 var x=row!;
-                if(N(x["number"])>0)episodes.Add(new(N(x["season"]),N(x["number"]),S(x["name"]),N(x["runtime"]),S(x["image"]?["medium"]),Plain(x["summary"])));
+                if(N(x["number"])>0)episodes.Add(new(N(x["season"]),N(x["number"]),S(x["name"]),N(x["runtime"]),S(x["image"]?["medium"]),Plain(x["summary"])){AirDate=AirDate(x["airdate"])});
             }
             string[] names=data["akas"]?.AsArray().Select(a=>S(a?["name"])).Distinct().ToArray()??[];
             var cover=data["images"]?.AsArray().FirstOrDefault(x=>S(x?["type"])=="background");
             return new(S(n["name"]),names.FirstOrDefault()??"",Plain(n["summary"]),Year(n["premiered"]),S(n["rating"]?["average"]),
                 string.Join(" · ",n["genres"]!.AsArray().Select(S)),S(n["status"]),N(n["averageRuntime"]),episodes.Select(x=>x.Season).Distinct().Count(),
-                episodes.Count,S(n["image"]?["medium"]??n["image"]?["original"]),S(cover?["resolutions"]?["original"]?["url"]),S(n["url"]),names,episodes);
+                episodes.Count,S(n["image"]?["medium"]??n["image"]?["original"]),S(cover?["resolutions"]?["original"]?["url"]),S(n["url"]),names,episodes){
+                    Posters=data["images"]?.AsArray().Where(x=>S(x?["type"])=="poster")
+                        .Select(x=>S(x?["resolutions"]?["medium"]?["url"]??x?["resolutions"]?["original"]?["url"]))
+                        .Where(x=>x!="").Distinct().Take(8).ToArray()??[]
+                };
         }
         string path=$"{Tmdb}/{opt.Provider}/{opt.Id}";
-        var t=await Json(path+"?language=ar-SA&append_to_response=alternative_titles,translations",ct);
+        var t=await Json(path+"?language=ar-SA&append_to_response=alternative_titles,translations,images&include_image_language=ar,en,ja,null",ct);
         var aliases=(t["alternative_titles"]?["titles"]??t["alternative_titles"]?["results"])?.AsArray().Select(x=>S(x?["title"])).ToList()??[];
         aliases.Add(opt.Original);
         foreach(var lang in t["translations"]?["translations"]?.AsArray()??[])
@@ -164,11 +181,17 @@ internal static class Metadata
                 await Task.Delay(260,ct);
                 var list=await Json($"{path}/season/{no}?language=ar-SA",ct);
                 foreach(var ep in list["episodes"]!.AsArray())
-                    episodes.Add(new(no,N(ep!["episode_number"]),S(ep["name"]),N(ep["runtime"]),Img(ep["still_path"],"w300"),S(ep["overview"])));
+                    episodes.Add(new(no,N(ep!["episode_number"]),S(ep["name"]),N(ep["runtime"]),Img(ep["still_path"],"w300"),S(ep["overview"])){AirDate=AirDate(ep["air_date"])});
             }
         return new(opt.Title,opt.Original,S(t["overview"]),opt.Year,S(t["vote_average"]),string.Join(" · ",t["genres"]!.AsArray().Select(a=>S(a?["name"]))),
             S(t["status"]),N(t["runtime"]),N(t["number_of_seasons"]),N(t["number_of_episodes"]),Img(t["poster_path"]),Img(t["backdrop_path"],"w780"),
-            $"https://www.themoviedb.org/{opt.Provider}/{opt.Id}",aliases.Where(x=>x!="").Distinct().ToArray(),episodes);
+            $"https://www.themoviedb.org/{opt.Provider}/{opt.Id}",aliases.Where(x=>x!="").Distinct().ToArray(),episodes){
+                CollectionId=N(t["belongs_to_collection"]?["id"])>0?"tmdb:"+S(t["belongs_to_collection"]?["id"]):"",
+                CollectionName=S(t["belongs_to_collection"]?["name"]),
+                Scheduled=t["next_episode_to_air"] is {} next?
+                    new Episode(N(next["season_number"]),N(next["episode_number"]),"",0,"",""){AirDate=AirDate(next["air_date"])}:null,
+                Posters=t["images"]?["posters"]?.AsArray().Select(x=>Img(x?["file_path"])).Where(x=>x!="").Distinct().Take(8).ToArray()??[]
+            };
     }
     public static string ArtPath(Catalog db,string url)=>Path.Combine(db.Folder,"Art",Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))+".jpg");
     public static async Task<string> Art(Catalog db,string url,CancellationToken ct)
@@ -215,6 +238,7 @@ internal static class Metadata
     internal static bool MissingPoster(Catalog db,Work work,Asset file)
     {
         if(File.Exists(work.Poster))return false;
+        if(work.PosterUrl!="")return !File.Exists(ArtPath(db,work.PosterUrl));
         if(work.Data?.Poster is {Length:>0} url && File.Exists(ArtPath(db,url)))return false;
         string dir=Path.GetDirectoryName(file.Path)??"";
         return !File.Exists(Path.ChangeExtension(file.Path,".jpg")) &&
@@ -275,7 +299,17 @@ internal static class Metadata
             string title=saved.Title!=""?saved.Title:MediaName.Display(asset.Name.Title);
             ActiveTitle=title;
             try{
-                if(saved.PosterOnly && saved.Data is {} cached && (cached.Poster!="" || saved.Pinned!=null))
+                if(saved.PosterOnly && saved.PosterUrl!="")
+                {
+                    var art=await Art(db,saved.PosterUrl,ct);
+                    var fresh=db.For(asset.Show);
+                    if(fresh.PosterUrl==saved.PosterUrl)
+                    {
+                        SetStatus(fresh,art==""?FetchIssue.ArtworkUnavailable:FetchIssue.None);
+                        db.Put(asset.Show,fresh);
+                    }
+                }
+                else if(saved.PosterOnly && saved.Data is {} cached && (cached.Poster!="" || saved.Pinned!=null))
                 {
                     string url=cached.Poster;
                     bool found=false;
