@@ -805,7 +805,7 @@ public static partial class SettingsApp
                 vm.Seed(status! with { Look = new Engine.Updates.UpdateLook(true, false, 2,
                     voiceState == "check-failed" ? Engine.Updates.LookResult.Failed : Engine.Updates.LookResult.UpToDate) }, caps);
         }
-        ThemeAccent.Apply(app.Resources, ThemeChoice.Resolve(renderTheme));
+        Genesis.ApplyCapture(app.Resources, renderTheme);
 
         // share[-x|-tiktok|-instagram|-copy|-all|-picture|-working|-done|-failed|-posting|-posted|-post-failed|-all-posting|-all-done|-x-press|-all-x-press]: the share
         // panel over the Clips page (-copy: the whole clip copied, -done: a link made); -copysizes: Copy's sizes open under it,

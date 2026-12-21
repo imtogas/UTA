@@ -1468,6 +1468,10 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
         FlushLive();
     }
 
+    internal void SyncAppearance()
+    {
+        if(Genesis.Sync())ApplyTheme(now:true);
+    }
     bool _themeWaiting;
 
     /// <summary>
@@ -1481,7 +1485,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
         if (now)
         {
             _themeWaiting = false;
-            ThemeAccent.Apply(app.Resources, ThemeChoice.Resolve(_s.Appearance));
+            Genesis.ApplyCapture(app.Resources,_s.Appearance);
         }
         else if (!_themeWaiting)
         {

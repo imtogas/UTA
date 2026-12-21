@@ -6,6 +6,11 @@ namespace UTA.Player;
 public partial class PlayerWindow
 {
     // A static score of fine curves. No animation clock or render loop during playback.
+    internal void RefreshTheme()
+    {
+        Ui.Genesis.ApplyPlayer(Resources);
+        Rhythm.Source=RhythmArtwork();
+    }
     static DrawingImage RhythmArtwork()
     {
         var drawing=new DrawingGroup{ClipGeometry=new RectangleGeometry(new Rect(0,0,1440,800))};
@@ -24,10 +29,10 @@ public partial class PlayerWindow
                 }
                 var colors=new LinearGradientBrush{StartPoint=new(0,.5),EndPoint=new(1,.5)};
                 byte alpha=(byte)(30+75*Math.Pow(1-t,2));
-                colors.GradientStops.Add(new(Color.FromArgb(alpha,94,245,186),0));
-                colors.GradientStops.Add(new(Color.FromArgb(9,35,138,151),.36));
-                colors.GradientStops.Add(new(Color.FromArgb(18,38,160,160),.63));
-                colors.GradientStops.Add(new(Color.FromArgb(alpha,102,243,187),1));
+                colors.GradientStops.Add(new(Ui.Genesis.Enabled?Color.FromArgb(alpha,255,75,110):Color.FromArgb(alpha,94,245,186),0));
+                colors.GradientStops.Add(new(Ui.Genesis.Enabled?Color.FromArgb(9,246,128,165):Color.FromArgb(9,35,138,151),.36));
+                colors.GradientStops.Add(new(Ui.Genesis.Enabled?Color.FromArgb(18,208,185,255):Color.FromArgb(18,38,160,160),.63));
+                colors.GradientStops.Add(new(Ui.Genesis.Enabled?Color.FromArgb(alpha,255,246,255):Color.FromArgb(alpha,102,243,187),1));
                 dc.DrawGeometry(null,new Pen(colors,i==0?1.8:.85),path);
             }
         }

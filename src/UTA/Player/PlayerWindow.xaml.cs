@@ -68,7 +68,7 @@ public partial class PlayerWindow : Window
         prefs=LocalFiles.Read<PlayerPrefs>(Preferences);
         InitializeComponent();
         WireChrome();
-        Rhythm.Source=RhythmArtwork();
+        RefreshTheme();
         Landing.IsVisibleChanged+=(_,_)=>{if(Landing.IsVisible)Reveal(Welcome);};
         Title=AppInfo.Name+" Player";
         if(AppInfo.IsRelease&&DevLabel.Parent is FrameworkElement badge)badge.Visibility=Visibility.Collapsed;

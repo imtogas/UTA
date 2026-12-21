@@ -118,6 +118,16 @@ public static class WorkspacePreviewTests
         }
         w.Width=1360;w.Height=900;
         hub.Open("home");Shot("home22");
+        Assert.True(!Ui.Genesis.Enabled,"Classic by default");
+        hub.SetGenesis(true);
+        Assert.True(Ui.Genesis.Enabled && !Ui.Genesis.Sync(),"Theme saved");
+        hub.Open("library");Shot("genesis-library");
+        w.Section("lang");hub.Open("home");Shot("genesis-ar");
+        w.Width=780;hub.Open("library");Shot("genesis-small");w.Width=1100;
+        w.Section("lang");w.Section("player");Shot("genesis-player");
+        hub.SetGenesis(false);
+        Assert.True(!Ui.Genesis.Enabled && !Ui.Genesis.Sync(),"Return to classic");
+        hub.Open("home");
         hub.Open("later");Shot("later22");
         hub.Episodes(path);Shot("details22");
         hub.Open("history");Shot("history22");

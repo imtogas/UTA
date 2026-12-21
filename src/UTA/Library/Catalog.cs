@@ -39,6 +39,7 @@ internal sealed class Options
     public List<Root> Roots{get;set;}=[];
     public bool Online{get;set;}
     public bool HideSpoilers{get;set;}=true;
+    public bool HideEpisodeImages{get;set;}
     public int Threshold{get;set;}=90;
     public string[] HomeOrder{get;set;}=[];
     public bool Automatic{get;set;}=true;

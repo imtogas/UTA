@@ -5,6 +5,22 @@ namespace UTA.Tests;
 public static class MediaPolishTests
 {
     [Test]
+    public static void Episode_frame_is_independent_of_plot_spoilers()
+    {
+        var path=Environment.GetEnvironmentVariable("UTA_EPISODE_SAMPLE");
+        if(string.IsNullOrWhiteSpace(path))Assert.Skip("Requires a local episode");
+        TestFfmpeg.Load();
+        var image=Hub.ReadPreview(path!,1400);
+        Assert.True(image is {IsFrozen:true,PixelWidth:320},"Decoded a usable thumbnail");
+        using var db=new Catalog(Path.Combine(Path.GetTempPath(),"episode-visibility"));
+        var options=db.Options;
+        Assert.True(options.HideSpoilers&&!options.HideEpisodeImages,"Show images while keeping plot hidden");
+        options.HideEpisodeImages=true;
+        db.Put("main",options);
+        Assert.True(db.Options.HideEpisodeImages,"Persist explicit opt out");
+    }
+
+    [Test]
     public static void Picture_settings_are_isolated_and_persist()
     {
         using var db=new Catalog(Path.Combine(Path.GetTempPath(),"title-settings"));

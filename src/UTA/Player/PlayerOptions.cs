@@ -185,8 +185,7 @@ public partial class PlayerWindow
     }
     void AboutPane()
     {
-        SettingsTarget.Children.Add(new Image{Source=new System.Windows.Media.Imaging.BitmapImage(
-            new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Mark.png")), Height=90,Margin=new(0,10,0,0)});
+        SettingsTarget.Children.Add(new Image{Source=Ui.Genesis.Logo, Height=90,Margin=new(0,10,0,0)});
         foreach(string line in new[]{"U  T  A","Every moment has a rhythm.","Gaming & Entertainment Suite","v"+AppInfo.Version})
         {
             var t=Label(line,true);

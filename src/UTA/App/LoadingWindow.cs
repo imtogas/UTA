@@ -25,6 +25,8 @@ public sealed class LoadingWindow : Form
     /// <summary>The ring's turns a second.</summary>
     const double TurnsPerSecond = 1.5;
 
+    readonly ThemePalette palette;
+    readonly bool genesis;
     readonly LoadingPlace _place;
     readonly DateTime _shownAt = DateTime.UtcNow;
     Bitmap? _shape;
@@ -34,12 +36,16 @@ public sealed class LoadingWindow : Form
 
     LoadingWindow(LoadingPlace place)
     {
+        // The tray process may have been running since before the user switched themes.
+        Ui.Genesis.Sync();
+        genesis=Ui.Genesis.Enabled;
+        palette=genesis?ThemePalette.From(Ui.Genesis.Seed):ThemeColors.Current;
         _place = place;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Bounds = new Rectangle(place.X, place.Y, place.Width, place.Height);
-        BackColor = TrayMenu.Rgb(ThemeColors.Background);
+        BackColor = TrayMenu.Rgb(palette["Bg"]);
         DoubleBuffered = true;
         FormClosing += (_, _) => _closing = true;
     }
@@ -198,7 +204,7 @@ public sealed class LoadingWindow : Form
         DwmSetWindowAttribute(Handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
         int still = 1; // on and off at once: no Windows fade in or out (it is on screen for under a second)
         DwmSetWindowAttribute(Handle, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref still, sizeof(int));
-        Ui.WindowFrame.UseDark(Handle, !ThemeColors.Current.IsLight); // its edge, as the window's that follows
+        Ui.WindowFrame.UseDark(Handle, !palette.IsLight); // its edge, as the window's that follows
         ScreenCapture.Exclude(Handle, true); // never in a clip or a stream: it is gone within a second
         StartTurning();
     }
@@ -223,10 +229,10 @@ public sealed class LoadingWindow : Form
         g.TranslateTransform(_ring.X + _ring.Width / 2f, _ring.Y + _ring.Height / 2f);
         g.RotateTransform(angle);
         // In the picture's dark place: the accent for a picture.
-        using var pen = new Pen(TrayMenu.Rgb(ThemeColors.OnVideoAccent), thick) { DashPattern = [6f, 1.4f] };
+        using var pen = new Pen(TrayMenu.Rgb(palette["OnVideoAccent"]), thick) { DashPattern = [6f, 1.4f] };
         float r = (size - thick) / 2;
         g.DrawEllipse(pen, -r, -r, 2 * r, 2 * r);
-        using var dot = new SolidBrush(TrayMenu.Rgb(ThemeColors.OnVideoAccent));
+        using var dot = new SolidBrush(TrayMenu.Rgb(palette["OnVideoAccent"]));
         float d = 11 * scale / 2;
         g.FillEllipse(dot, -d, -d, 2 * d, 2 * d);
         g.Restore(state);
@@ -240,16 +246,16 @@ public sealed class LoadingWindow : Form
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.Clear(TrayMenu.Rgb(ThemeColors.Background));
+        g.Clear(TrayMenu.Rgb(palette["Bg"]));
         float logicalWidth = Width / s;
         // A place at 100 % (from the left in English), mirrored for a right-to-left window.
         RectangleF At(float x, float y, float w, float h) =>
             new((_place.RightToLeft ? logicalWidth - x - w : x) * s, y * s, w * s, h * s);
 
-        using var surface = new SolidBrush(TrayMenu.Rgb(ThemeColors.Surface));
-        using var hero = new SolidBrush(TrayMenu.Rgb(ThemeColors.Rgb("Hero")));
-        using var panel = new SolidBrush(TrayMenu.Rgb(ThemeColors.Rgb("Panel")));
-        using var stroke = new Pen(TrayMenu.Rgb(ThemeColors.Rgb("Stroke")), s);
+        using var surface = new SolidBrush(TrayMenu.Rgb(palette["Surface"]));
+        using var hero = new SolidBrush(TrayMenu.Rgb(palette["Hero"]));
+        using var panel = new SolidBrush(TrayMenu.Rgb(palette["Panel"]));
+        using var stroke = new Pen(TrayMenu.Rgb(palette["Stroke"]), s);
         Round(g, surface, null, At(SideMargin, SideMargin, SideWidth - 2 * SideMargin, Height / s - 2 * SideMargin), 24 * s);
         float pageWidth = logicalWidth - PageLeft - PageRight;
         var stage = At(PageLeft, StageTop, pageWidth, StageHeight);
@@ -260,9 +266,9 @@ public sealed class LoadingWindow : Form
         Round(g, surface, null, At(PageLeft + card + CardGap, CardsTop, card, CardsHeight), 24 * s);
 
         var brand = At(SideMargin + 17, SideMargin + 16, 30, 30);
-        AppIconArt.DrawMark(g, TrayMenu.Rgb(ThemeColors.AccentText), brand);
+        AppIconArt.DrawMark(g, TrayMenu.Rgb(palette["AccentText"]), brand, genesis);
         using var font = new Font("Segoe UI", 23 * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var ink = new SolidBrush(TrayMenu.Rgb(ThemeColors.Rgb("TextPrimary")));
+        using var ink = new SolidBrush(TrayMenu.Rgb(palette["TextPrimary"]));
         float x = _place.RightToLeft ? brand.Left - 3 * s - g.MeasureString(AppInfo.Name, font).Width : brand.Right + 3 * s;
         g.DrawString(AppInfo.Name, font, ink, x, brand.Y);
 

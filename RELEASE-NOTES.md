@@ -1,18 +1,15 @@
-# UTA 2.1.0
+# UTA 2.1.1
 
-## Player
-- Use Ctrl+J to cycle through Anime4K presets and return to Original. Custom input bindings take priority.
-- Save picture settings for individual library titles or return to category defaults.
-- Open audio, subtitle and quality panels over full-screen video without resizing the picture.
-- Explore the new player artwork, compact mini player and larger seek previews on supported local drives.
+## New Genesis
+- Classic green remains the default. Turn on New Genesis in the top bar or Settings → Appearance for a red and white logo, concert artwork and coordinated colors across the library, player and capture window.
+- The banner stays decorative when there is no title to resume on Home. Open file is still available in Quick Actions and Player.
+- Capture now reads the selected theme before displaying its loading screen and refreshes open windows when the theme changes.
 
-## Library and workspace
-- Add titles to Watch later from their menu. Find the list on Home or under Library filters.
-- Reorder Home sections in Settings → Appearance. Resume from wide cards with time remaining.
-- Browse redesigned title pages with artwork colors, episode gaps and upcoming air dates when available.
-- Refresh metadata to see supported collections and alternative posters. Existing custom artwork is retained.
+## Episode previews
+- Unwatched episodes can show an image while plot details remain hidden. To avoid visual spoilers, enable Settings → General → Hide unwatched episode images.
+- When episode artwork is missing, UTA can extract a frame locally as you scroll. Media files stay unchanged.
 
 ## Updating
-On installed 2.0.x builds, open Settings → General → UTA updates → Check now. Save your replay, finish recording and exit Capture before installing. Portable users should update manually and keep UserData.
+Use Settings → General → UTA updates → Check now, or install UTA-2.1.1-Setup.exe. Finish recording, save your replay and exit Capture before updating. Portable users should keep UserData and update manually.
 
-The Windows x64 installer is unsigned. Verify manual downloads against SHA256SUMS.txt. See RELEASE-GUIDE.md for prerequisites and UPSTREAM-SOURCES.md for open dependency and licensing review items.
+Windows 11 x64. The installer is unsigned. Verify manual downloads against SHA256SUMS.txt. See RELEASE-GUIDE.md and UPSTREAM-SOURCES.md for prerequisites and outstanding rights and dependency reviews. This independent fan project is not affiliated with One Piece or its rights holders.

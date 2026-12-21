@@ -78,7 +78,7 @@ internal sealed partial class Hub
             wide?1440:310,wide?null:fallback??a[0],onReady);
     }
 
-    void LoadImage(Border tile,string?[] paths,int width,Asset? fallback,Action<BitmapSource>? onReady=null)
+    void LoadImage(Border tile,string?[] paths,int width,Asset? fallback,Action<BitmapSource>? onReady=null,bool episode=false)
     {
         if(tile.IsLoaded)Start();else tile.Loaded+=Ready;
         void Ready(object sender,RoutedEventArgs args){tile.Loaded-=Ready;Start();}
@@ -114,7 +114,7 @@ internal sealed partial class Hub
                     }
                 }
                 finally{decoding.Release();}
-                if(fallback!=null&&!Stale())LocalArt(tile,fallback);
+                if(fallback!=null&&!Stale())LocalArt(tile,fallback,episode);
             }
             catch(OperationCanceledException){}
             catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}

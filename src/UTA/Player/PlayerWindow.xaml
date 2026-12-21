@@ -1,7 +1,7 @@
 <Window x:Class="UTA.Player.PlayerWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:p="clr-namespace:UTA.Ui" Icon="/UTA;component/Assets/Branding/UTA.ico" Title="UTA Player" Width="1150" Height="735" MinWidth="750" MinHeight="465"
-    WindowStartupLocation="CenterScreen" Background="#101114" Foreground="#F3F6FA" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True"
+    WindowStartupLocation="CenterScreen" Background="{DynamicResource Uta101114}" Foreground="#F3F6FA" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True"
     WindowStyle="None" AllowDrop="True" Drop="DropFiles" PreviewKeyDown="Keys" Closing="OnClosing">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
@@ -18,7 +18,7 @@
             <Setter Property="MinHeight" Value="38"/>
             <Setter Property="Padding" Value="11,6"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="#23262C"/>
+            <Setter Property="Background" Value="{DynamicResource Uta23262C}"/>
             <Setter Property="BorderBrush" Value="#41444A"/>
         </Style>
         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
@@ -45,12 +45,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="SwitchTrack" Property="Background" Value="#65DFB2"/>
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource Uta65DFB2}"/>
                                 <Setter TargetName="SwitchKnob" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="SwitchKnob" Property="Fill" Value="#102625"/>
+                                <Setter TargetName="SwitchKnob" Property="Fill" Value="{DynamicResource Uta102625}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="SwitchFrame" Property="BorderBrush" Value="#65DFB2"/>
+                                <Setter TargetName="SwitchFrame" Property="BorderBrush" Value="{DynamicResource Uta65DFB2}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="SwitchFrame" Property="Background" Value="#282C32"/>
@@ -64,7 +64,7 @@
         <Style TargetType="Button">
             <EventSetter Event="PreviewMouseLeftButtonDown" Handler="PressFace"/>
             <Setter Property="Foreground" Value="#E4E9F1"/>
-            <Setter Property="Background" Value="#1B1D22"/>
+            <Setter Property="Background" Value="{DynamicResource Uta1B1D22}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="13,9"/>
             <Setter Property="Margin" Value="2"/>
@@ -78,13 +78,13 @@
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".87"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".5"/></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".58"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#65DFB2"/><Setter TargetName="Face" Property="BorderThickness" Value="1"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Uta65DFB2}"/><Setter TargetName="Face" Property="BorderThickness" Value="1"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate></Setter.Value>
             </Setter>
         </Style>
         <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource Mint}"/><Setter Property="Foreground" Value="#06241F"/>
+            <Setter Property="Background" Value="{DynamicResource Mint}"/><Setter Property="Foreground" Value="{DynamicResource Uta06241F}"/>
             <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="21,12"/>
         </Style>
         <Style x:Key="Bare" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -92,15 +92,15 @@
             <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#303339"/></Trigger></Style.Triggers>
         </Style>
     </Window.Resources>
-    <Grid x:Name="Shell" Background="#101114">
+    <Grid x:Name="Shell" Background="{DynamicResource Uta101114}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid x:Name="TopBar" Height="62" Margin="14,0,10,0" Background="Transparent" MouseLeftButtonDown="DragTitle">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
-                <Image Source="/UTA;component/Assets/Branding/UTA-Mark.png" Height="34" Width="31" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Image Source="{DynamicResource UtaLogo}" Height="34" Width="31" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock FontSize="21" FontWeight="Bold" Text="UTA" Margin="7,0,9,0" VerticalAlignment="Center"/>
-                <Border CornerRadius="6" Background="#193331" Padding="7,3" VerticalAlignment="Center">
-                    <TextBlock x:Name="DevLabel" Text="DEV" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Mint}"/>
+                <Border CornerRadius="6" Background="{DynamicResource Uta193331}" Padding="7,3" VerticalAlignment="Center">
+                    <TextBlock x:Name="DevLabel" Text="DEV" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Mint}"/>
                 </Border>
             </StackPanel>
             <TextBlock Grid.Column="1" x:Name="FileTitle" VerticalAlignment="Center" Margin="16,0" TextTrimming="CharacterEllipsis" Foreground="#BBC6D6" FontSize="13"/>
@@ -110,30 +110,29 @@
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Grid Background="Black" x:Name="Screen" ClipToBounds="True">
                 <WindowsFormsHost x:Name="Host" Visibility="Collapsed" Focusable="False"/>
-                <Grid x:Name="Landing" ClipToBounds="True">
-                    <Grid.Background><SolidColorBrush Color="#090E12"/></Grid.Background>
+                <Grid x:Name="Landing" ClipToBounds="True" Background="{DynamicResource Uta090E12}">
                     <Viewbox IsHitTestVisible="False" Stretch="UniformToFill">
                         <Canvas Width="1440" Height="800">
                             <Ellipse Width="1330" Height="1150" Canvas.Left="-645" Canvas.Top="-710">
-                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#6B22BB93"/><GradientStop Color="#0022BB93" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource Glow6B22BB93}"/><GradientStop Color="{DynamicResource Glow0022BB93}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
                             </Ellipse>
                             <Ellipse Width="1520" Height="1190" Canvas.Left="725" Canvas.Top="336">
-                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#75219C91"/><GradientStop Color="#00219C91" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource Glow75219C91}"/><GradientStop Color="{DynamicResource Glow00219C91}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
                             </Ellipse>
                             <Image x:Name="Rhythm" Width="1440" Height="800" Stretch="Fill"/>
                         </Canvas>
                     </Viewbox>
                     <StackPanel x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,8">
-                        <Image Source="/UTA;component/Assets/Branding/UTA-Mark.png" Width="96" Height="96" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Image Source="{DynamicResource UtaLogo}" Width="96" Height="96" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="U  T  A" FontSize="31" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,7,0,0" FlowDirection="LeftToRight"/>
-                        <TextBlock Text="Every moment has a rhythm." FontSize="16" HorizontalAlignment="Center" FlowDirection="LeftToRight" Foreground="{StaticResource Mint}" Margin="0,4,0,7"/>
+                        <TextBlock Text="Every moment has a rhythm." FontSize="16" HorizontalAlignment="Center" FlowDirection="LeftToRight" Foreground="{DynamicResource Mint}" Margin="0,4,0,7"/>
                         <TextBlock x:Name="Hint" FontSize="16" Foreground="#D3E6EB" HorizontalAlignment="Center" Margin="0,6,0,22"/>
                         <StackPanel x:Name="OpenActions" Orientation="Horizontal" HorizontalAlignment="Center"/>
                         <Button x:Name="Continue" Visibility="Collapsed" MaxWidth="445" Margin="0,18,0,0" Background="#BB10202C" Click="Resume"/>
                     </StackPanel>
                 </Grid>
             </Grid>
-            <Border x:Name="Side" Grid.Column="1" BorderBrush="#303238" BorderThickness="1,0,0,0" Width="340" Background="#181A1E" Visibility="Collapsed">
+            <Border x:Name="Side" Grid.Column="1" BorderBrush="{DynamicResource Uta303238}" BorderThickness="1,0,0,0" Width="340" Background="#181A1E" Visibility="Collapsed">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="18,15,12,6">
                         <Button Style="{StaticResource Bare}" DockPanel.Dock="Right" Click="HideSide"><p:PhIcon Kind="x" Size="18"/></Button>
@@ -147,12 +146,12 @@
         </Grid>
         <StackPanel x:Name="Alerts" Grid.Row="2">
         <StackPanel x:Name="EpisodeActions" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed" Margin="4">
-            <Button x:Name="SkipPart" Click="SkipChapter" Foreground="{StaticResource Mint}"/>
+            <Button x:Name="SkipPart" Click="SkipChapter" Foreground="{DynamicResource Mint}"/>
             <Button x:Name="PlayFollowing" Click="PlayFollowingNow" Style="{StaticResource Primary}" Padding="14,8"/>
             <Button x:Name="CancelFollowing" Click="CancelOnce"/>
         </StackPanel>
         <Border x:Name="Notice" HorizontalAlignment="Center" MaxWidth="620" CornerRadius="12" BorderBrush="#354B49" BorderThickness="1" Background="#23262C" Margin="12,4" Visibility="Collapsed" Padding="16,9">
-            <TextBlock x:Name="Message" Foreground="#B6F5EA" TextWrapping="Wrap" MaxHeight="68" TextAlignment="Center"/>
+            <TextBlock x:Name="Message" Foreground="{DynamicResource UtaB6F5EA}" TextWrapping="Wrap" MaxHeight="68" TextAlignment="Center"/>
         </Border>
         </StackPanel>
         <Grid Grid.Row="3" x:Name="Transport" Margin="17,6,17,10">
@@ -168,7 +167,7 @@
             <DockPanel Margin="7,0">
                 <TextBlock FontSize="14" x:Name="Elapsed" DockPanel.Dock="Left" Text="00:00" VerticalAlignment="Center" FontFamily="Consolas" Margin="0,0,12,0"/>
                 <TextBlock FontSize="14" x:Name="Total" DockPanel.Dock="Right" Text="00:00" VerticalAlignment="Center" FontFamily="Consolas" Margin="12,0,0,0" Foreground="#A5B5CA"/>
-                <Slider x:Name="Seek" Minimum="0" Maximum="1" Height="30" VerticalAlignment="Center" Foreground="{StaticResource Mint}" FlowDirection="LeftToRight" SmallChange="5" LargeChange="30" AutomationProperties.Name="Playback position">
+                <Slider x:Name="Seek" Minimum="0" Maximum="1" Height="30" VerticalAlignment="Center" Foreground="{DynamicResource Mint}" FlowDirection="LeftToRight" SmallChange="5" LargeChange="30" AutomationProperties.Name="Playback position">
                     <Slider.Template>
                         <ControlTemplate TargetType="Slider">
                             <Grid Background="Transparent">
@@ -177,7 +176,7 @@
                                         <ControlTemplate TargetType="ProgressBar">
                                             <Grid>
                                                 <Border x:Name="PART_Track" CornerRadius="2.5" Background="#334051"/>
-                                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2.5" Background="{StaticResource Mint}"/>
+                                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2.5" Background="{DynamicResource Mint}"/>
                                             </Grid>
                                         </ControlTemplate>
                                     </ProgressBar.Template>
@@ -188,7 +187,7 @@
                                     </Track.DecreaseRepeatButton>
                                     <Track.Thumb>
                                         <Thumb Width="12" Height="16" Focusable="False">
-                                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="12" Height="12" Fill="{StaticResource Mint}"/></ControlTemplate></Thumb.Template>
+                                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="12" Height="12" Fill="{DynamicResource Mint}"/></ControlTemplate></Thumb.Template>
                                         </Thumb>
                                     </Track.Thumb>
                                     <Track.IncreaseRepeatButton>

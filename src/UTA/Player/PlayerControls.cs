@@ -8,7 +8,7 @@ namespace UTA.Player;
 
 public partial class PlayerWindow
 {
-    static SolidColorBrush Brush(string value)=>new((Color)ColorConverter.ConvertFromString(value));
+    static SolidColorBrush Brush(string value)=>Ui.Genesis.Brush(value);
     TextBlock? info;
     void SetMiniControls()
     {

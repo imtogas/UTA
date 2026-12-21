@@ -106,7 +106,8 @@ internal sealed partial class Hub
         if(total>1)Say(L($"المتوفر {total}     شاهدت {done}     المتبقي {total-done}",$"{total} available    ·    {done} watched    ·    {total-done} left"),14,muted);
         var missing=Missing(a,meta);
         if(missing!="")body.Children.Add(new Expander{Header=(meta?.Episodes.Count>0?L("الحلقات الناقصة   ","Missing episodes   "):L("فجوات محلية   ","Local gaps   "))+missing.Split(' ')[0],Content=T(missing,13,muted),Margin=new(6)});
-        var hide=db.Options.HideSpoilers;
+        var options=db.Options;
+        var hide=options.HideSpoilers;
         var seasons=a.GroupBy(x=>x.Name.Season).ToArray();
         if(seasons.Length>1){
             var tabs=Row(Btn(L("الكل","All"),()=>{selected=null;Render();},selected==null));
@@ -133,10 +134,8 @@ internal sealed partial class Hub
                     img.Width=line.ActualWidth<545?92:Math.Clamp(Math.Round(line.ActualWidth*.2),132,240);
                     img.Height=Math.Round(img.Width*9/16);
                 };
-                if(doneItem||!hide)
-                {
-                    if(info?.Still is {Length:>0} image)Still(img,image);else LocalArt(img,first);
-                }
+                if(doneItem||!options.HideEpisodeImages)
+                    EpisodeImage(img,first,doneItem||!hide?info?.Still:null);
                 else img.Child=new Ui.PhIcon{Kind="eye-slash",Size=22,Foreground=B(muted),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
                 var play=PlayRing(()=>Play(a,progress));DockPanel.SetDock(play,Dock.Right);line.Children.Add(play);
                 var more=new StackPanel{Visibility=Visibility.Collapsed,Margin=new(0,10,0,0)};
@@ -178,7 +177,24 @@ internal sealed partial class Hub
             if(count>limit)More();
         }
     }
-    async void Still(Border b,string url)
+    void EpisodeImage(Border tile,Asset file,string? url)
+    {
+        void Check()
+        {
+            if(!tile.IsVisible || !scroll.IsAncestorOf(tile))return;
+            double y=tile.TranslatePoint(new Point(),scroll).Y;
+            if(y < -2*tile.ActualHeight || y>scroll.ActualHeight+tile.ActualHeight)return;
+            scroll.ScrollChanged-=Scrolled;
+            tile.Loaded-=LoadedTile;
+            if(!string.IsNullOrWhiteSpace(url))Still(tile,url,file);
+            else LocalArt(tile,file,true);
+        }
+        void Scrolled(object sender,ScrollChangedEventArgs args)=>Check();
+        void LoadedTile(object sender,RoutedEventArgs args){scroll.ScrollChanged+=Scrolled;Check();}
+        tile.Loaded+=LoadedTile;
+        tile.Unloaded+=(_,_)=>scroll.ScrollChanged-=Scrolled;
+    }
+    async void Still(Border b,string url,Asset? fallback=null)
     {
         if(url=="")return;
         try{
@@ -189,8 +205,11 @@ internal sealed partial class Hub
                 if(!b.IsVisible || Owner.LibrarySuspended || GameMode.Busy)return;
                 file=await Metadata.Art(db,url,lifetime.Token);
             }
-            if(!ending && !Owner.LibrarySuspended)LoadImage(b,[file],190,null);
-        }catch(Exception e){if(!ending)AppLog.Write(db.Folder,e.Message);}
+            if(!ending && !Owner.LibrarySuspended)LoadImage(b,[file],320,fallback,episode:fallback!=null);
+        }catch(Exception e){
+            if(!ending)AppLog.Write(db.Folder,e.Message);
+            if(!ending&&b.IsVisible&&fallback!=null)LocalArt(b,fallback,true);
+        }
     }
     void Subtitles(Asset[] a,Asset f)
     {

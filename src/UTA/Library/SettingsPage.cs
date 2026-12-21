@@ -72,12 +72,16 @@ internal sealed partial class Hub
                 Say(L("سلوك المكتبة","Library behavior"),16,"#F2F3F5");
                 Toggle(L("تعليق الفهرسة أثناء اللعب","Pause library scanning while gaming"),o.PauseWhileGaming,b=>{o.PauseWhileGaming=b;db.Put("main",o);});
                 Toggle(L("إخفاء تفاصيل الحلقات التي لم أشاهدها","Hide spoilers"),o.HideSpoilers,b=>{o.HideSpoilers=b;db.Put("main",o);});
+                Toggle(L("إخفاء صور الحلقات غير المشاهدة","Hide unwatched episode images"),o.HideEpisodeImages,b=>{o.HideEpisodeImages=b;db.Put("main",o);});
                 var points=new ComboBox{ItemsSource=new[]{50,70,80,90,95,100},Text=o.Threshold.ToString(),IsEditable=true,Width=80,Margin=new(6)};
                 points.LostKeyboardFocus+=(_,_)=>{if(int.TryParse(points.Text,out int i)&&i>=50&&i<=100){o.Threshold=i;db.Put("main",o);}};
                 Row(T(L("نسبة اكتمال المشاهدة","Watched threshold")+" %"),points);
                 if(Owner.CanUpdate||!AppInfo.IsRelease)UpdateSettings();
                 break;
             case 1:
+                Say(L("ثيم البرنامج","App theme"),18,"#FFFFFF");
+                Toggle("New Genesis",Genesis.Enabled,SetGenesis);
+                Say(L("الأخضر هو الافتراضي. يتغيّر مظهر التصوير عند العودة إلى نافذته.","Classic green is the default. Capture follows when you return to its window."));
                 Row(Btn(L("English","العربية"),()=>{Owner.Section("lang");Open();}),Btn(L("طي القائمة الجانبية أو توسيعها","Toggle sidebar"),()=>{collapsed=!collapsed;Render();}));
                 var sizes=new ComboBox{ItemsSource=new[]{115,150,180},SelectedItem=Owner.PosterWidth,MinWidth=110,Margin=new(6)};
                 sizes.SelectionChanged+=(_,_)=>{if(sizes.SelectedItem is int size)Owner.PosterWidth=size;};

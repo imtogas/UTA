@@ -33,7 +33,9 @@ public static partial class SettingsApp
             var old = window;
             if (old != null && Theme != null)
                 UiFonts.Apply(Theme); // another language: Arabic's larger letters on or off
+            vm.SyncAppearance();
             window = new MainWindow(vm);
+            window.Activated += (_,_)=>vm.SyncAppearance();
             app.MainWindow = window; // another language's window too: the refresh driver keeps time on the window shown
             // A window that gave way to the same one in another language (it may close a while later) ends nothing.
             window.Closing += (sender, e) =>
@@ -73,16 +75,17 @@ public static partial class SettingsApp
         void ListenFor(string route)
         {
             var signal=new EventWaitHandle(false,EventResetMode.AutoReset,ShowEventName+"."+route);
-            var watch=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>app.Dispatcher.BeginInvoke(()=>window?.OpenWorkspace(route)),null,-1,false);
+            var watch=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>app.Dispatcher.BeginInvoke(()=>{vm.SyncAppearance();if(route!="appearance")window?.OpenWorkspace(route);}),null,-1,false);
             routes.Token.Register(()=>{watch.Unregister(null);signal.Dispose();});
         }
-        foreach(string route in new[]{"capture","clips","studio","audio","hotkeys"})ListenFor(route);
+        foreach(string route in new[]{"capture","clips","studio","audio","hotkeys","appearance"})ListenFor(route);
         app.Exit+=(_,_)=>routes.Cancel();
         vm.LanguageChanged += Open;
         instance.Listen(() => app.Dispatcher.BeginInvoke(() =>
         {
             if (window == null)
                 return;
+            vm.SyncAppearance();
             if (!window.IsVisible)
                 window.Show(); // closed while a post was going, still finishing it
             if (window.WindowState == WindowState.Minimized)

@@ -28,7 +28,7 @@ internal sealed partial class Hub:UserControl
     readonly TextBlock metadataState=new(){Margin=new(5,5,8,5),Foreground=B(muted)};
     readonly TextBlock status=new(){Margin=new(14,8,14,8),TextWrapping=TextWrapping.Wrap,Foreground=B(mint)};
     const string navy="#101114",panel="#202328",mint="#65DFB2",muted="#ADB2BD";
-    static SolidColorBrush B(string code)=>new((Color)ColorConverter.ConvertFromString(code));
+    static SolidColorBrush B(string code)=>Ui.Genesis.Brush(code);
     string L(string ar,string en)=>arabic()?ar:en;
     string page="home",detail="",rootFilter="",genre="";
     int limit=40;
@@ -216,12 +216,13 @@ internal sealed partial class Hub:UserControl
         {
             var recent=list.Where(InContinue).OrderByDescending(LastContinue).ToList();
             var first=recent.FirstOrDefault()??list[0];
-            Hero(first);
+            if(Ui.Genesis.Enabled)GenesisBanner(first);else Hero(first);
             Shelf("continue",recent);
             Shelf("new",list);
             foreach(var kind in new[]{"anime","movies","series"})Shelf(kind,list.Where(a=>a[0].Kind==kind));
             return;
         }
+        if(page=="library"&&list.Count==0&&!filtered&&query==""&&Ui.Genesis.Enabled)GenesisBanner(null);
         if(page=="history"){ViewingPage(list);return;}
         if(list.Count==0)
         {

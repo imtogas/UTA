@@ -19,8 +19,8 @@
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))=/_/</PathMap>
     <AssemblyName>UTA</AssemblyName>
     <RootNamespace>UTA</RootNamespace>
-    <Version Condition="'$(UtaRelease)'!='true'">2.1.0-dev.3</Version>
-    <Version Condition="'$(UtaRelease)'=='true'">2.1.0</Version>
+    <Version Condition="'$(UtaRelease)'!='true'">2.1.0-dev.5</Version>
+    <Version Condition="'$(UtaRelease)'=='true'">2.1.1</Version>
     <DefineConstants Condition="'$(UtaRelease)'=='true'">$(DefineConstants);UTA_RELEASE</DefineConstants>
     <Product>UTA</Product>
     <Title Condition="'$(UtaRelease)'!='true'">UTA Dev</Title>
@@ -52,7 +52,7 @@
     <Content Include="Assets\Shaders\*.glsl" Link="Shaders\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="AnitomySharp"><HintPath>..\..\dist\libraries\AnitomySharp.dll</HintPath></Reference>
     <Resource Include="Assets\tmdb-credit.svg" />
-    <Resource Include="Assets\Branding\UTA-Mark.png;Assets\Branding\UTA.ico" />
+    <Resource Include="Assets\Branding\NewGenesis.png;Assets\Branding\UTA-Mark.png;Assets\Branding\UTA.ico" />
     <EmbeddedResource Include="Assets\Branding\UTA-Mark.png;Assets\Branding\UTA.ico" LogicalName="Brand.%(Filename)%(Extension)" />
     <Resource Include="Ui\Assets\**\*.png" />
     <!-- The window's own fonts (SIL Open Font License): Inter for Latin, IBM Plex Sans Arabic for Arabic, Geist Mono for times -->

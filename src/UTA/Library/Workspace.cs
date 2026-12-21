@@ -67,8 +67,15 @@ internal sealed partial class Hub
         language=Btn(arabic()?"English":"العربية",()=>{Owner.Section("lang");Open();});
         language.Background=Brushes.Transparent;language.Padding=new(12,3,12,3);
         DockPanel.SetDock(language,Dock.Right);bar.Children.Add(language);
+        themeSwitch=new CheckBox{Content="New Genesis",Margin=new(3,0,0,0),IsChecked=Genesis.Enabled,VerticalAlignment=VerticalAlignment.Center,
+            FlowDirection=FlowDirection.LeftToRight,Style=(Style)Owner.FindResource("PreferenceSwitch")};
+        themeSwitch.Click+=(_,_)=>SetGenesis(themeSwitch.IsChecked==true);
+        var chip=new Border{Child=themeSwitch,BorderThickness=new(1),BorderBrush=B("#41444A"),CornerRadius=new(18),Padding=new(8,0,6,0),Margin=new(4,6,8,6)};
+        DockPanel.SetDock(chip,Dock.Right);bar.Children.Add(chip);
         var brand=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(19,0,0,0),Background=Brushes.Transparent};
-        brand.Children.Add(new Image{Source=new BitmapImage(new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Mark.png")),Height=28});
+        var mark=new Image{Height=28};
+        mark.SetResourceReference(Image.SourceProperty,"UtaLogo");
+        brand.Children.Add(mark);
         brand.Children.Add(T("U T A",16,"#FFFFFF",true));if(!AppInfo.IsRelease)brand.Children.Add(T("DEV",11,mint,true));
         brand.MouseLeftButtonDown+=(_,e)=>{if(e.ClickCount==2)Resize();else Owner.DragMove();};
         bar.Children.Add(brand);return bar;
@@ -180,13 +187,14 @@ internal sealed partial class Hub
         bool compact=order[0]=="capture"&&order[1]=="quick";
         if(compact){DockPanel.SetDock(quick,Dock.Right);header.Children.Add(quick);}
         var banner=new StackPanel{Orientation=Orientation.Horizontal};
-        banner.Children.Add(new Image{Source=new BitmapImage(new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Mark.png")),Height=44,Margin=new(4,0,9,0),FlowDirection=FlowDirection.LeftToRight});
+        banner.Children.Add(new Image{Source=Genesis.Logo,Height=44,Margin=new(4,0,9,0),FlowDirection=FlowDirection.LeftToRight});
         var heading=new StackPanel();
         heading.Children.Add(T(Label("home"),26,"#F2F3F5",true));
         var motto=T("Every moment has a rhythm.",14,muted);
         motto.FlowDirection=FlowDirection.LeftToRight;motto.Margin=new(8,0,8,4);
         heading.Children.Add(motto);
         banner.Children.Add(heading);header.Children.Add(banner);body.Children.Add(header);
+        if(Genesis.Enabled)GenesisBanner(shows.Values.Where(InContinue).OrderByDescending(LastContinue).FirstOrDefault());
         if(compact)
         {
             void Fit()=>DockPanel.SetDock(quick,header.ActualWidth<725?Dock.Bottom:Dock.Right);
@@ -280,11 +288,24 @@ internal sealed partial class Hub
     }
     readonly SemaphoreSlim frames=new(1,1);
     readonly Dictionary<(string,long),BitmapSource> previews=[];
-    void LocalArt(Border tile,Asset item)
+    internal static BitmapSource? ReadPreview(string path,double seconds)
+    {
+        using var grab=new Engine.Share.FrameGrabber(path);
+        double first=seconds>0?Math.Min(seconds*.18,55):5;
+        foreach(double time in new[]{first,seconds>0?Math.Min(seconds*.35,95):18,0})
+        {
+            var image=grab.Grab(time,320,exact:false)?.ToBitmap();
+            if(image==null||Blank(image))continue;
+            image.Freeze();
+            return image;
+        }
+        return null;
+    }
+    void LocalArt(Border tile,Asset item,bool episode=false)
     {
         var fallback=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         fallback.Children.Add(new PhIcon{Kind="film-strip",Size=25,Foreground=B("#4D807C"),HorizontalAlignment=HorizontalAlignment.Center});
-        if(tile.Width>80||double.IsNaN(tile.Width))fallback.Children.Add(T(L("صورة غير متاحة","Artwork unavailable"),11,muted));
+        if(!episode&&(tile.Width>80||double.IsNaN(tile.Width)))fallback.Children.Add(T(L("صورة غير متاحة","Artwork unavailable"),11,muted));
         tile.Background=B("#23262C");tile.Child=fallback;
         if(Owner.Testing)return;
         if(tile.IsLoaded)Load();else tile.Loaded+=(_,_)=>Load();
@@ -301,11 +322,9 @@ internal sealed partial class Hub
                         if(!previews.TryGetValue(key,out image)){
                             image=await Task.Run(()=>{
                                 Engine.Share.ClipTranscoder.Load(AppContext.BaseDirectory);
-                                using var grab=new Engine.Share.FrameGrabber(item.Path);
-                                var sample=Math.Clamp(item.Seconds*.18,1,55);
-                                var bmp=grab.Grab(sample,320,exact:false)?.ToBitmap();bmp?.Freeze();return bmp;
+                                return ReadPreview(item.Path,item.Seconds);
                             },lifetime.Token);
-                            if(image==null||Blank(image))return;
+                            if(image==null)return;
                             if(previews.Count>=48)previews.Remove(previews.Keys.First());
                             previews[key]=image;
                             await Task.Delay(220,lifetime.Token);
@@ -315,7 +334,7 @@ internal sealed partial class Hub
                 if(!tile.IsVisible)return;
                 var art=new ImageBrush(image){Stretch=Stretch.UniformToFill,RelativeTransform=arabic()?new ScaleTransform(-1,1,.5,.5):Transform.Identity};
                 ShowArt(tile,art);
-                tile.Child=new Border{Background=B("#CE050B19"),VerticalAlignment=VerticalAlignment.Bottom,Child=T(L("صورة محلية","Local thumbnail"),11)};
+                tile.Child=episode?null:new Border{Background=B("#CE050B19"),VerticalAlignment=VerticalAlignment.Bottom,Child=T(L("صورة محلية","Local thumbnail"),11)};
             }catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}
         }
     }
