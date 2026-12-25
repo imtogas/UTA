@@ -3,6 +3,33 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:UTA.Ui"
              Focusable="False">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="ClipArrowRed" Color="#FF5474"/>
+        <Style x:Key="ClipArrow" TargetType="Button" BasedOn="{StaticResource BarButton}">
+            <Setter Property="Width" Value="50"/>
+            <Setter Property="Height" Value="50"/>
+            <Setter Property="Foreground" Value="{StaticResource ClipArrowRed}"/>
+            <Setter Property="Background" Value="#DC100D13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <l:PressScale>
+                            <Border CornerRadius="25" Background="{TemplateBinding Background}"
+                                    BorderBrush="{StaticResource ClipArrowRed}" BorderThickness="1.5">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </l:PressScale>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ClipArrowRed}"/>
+                    <Setter Property="Foreground" Value="#100D13"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <!-- A clip in Kairos's own player over the window: the picture takes the room, its controls float over it while the mouse is on it. Esc or a click outside closes. -->
     <Grid x:Name="Scrim" Background="{DynamicResource Bg}" MouseLeftButtonDown="OnScrimClick" MouseMove="OnScrimMouseMove" MouseLeave="OnScrimMouseLeave">
         <Grid.RowDefinitions>
@@ -158,6 +185,23 @@
                     </Border>
                 </Grid>
             </l:Floating>
+        </Grid>
+        <Grid x:Name="SideNavigation" VerticalAlignment="Center" Grid.Row="1" Panel.ZIndex="1"
+              Visibility="{Binding Visibility, ElementName=Bar}" Opacity="{Binding Opacity, ElementName=Bar}"
+              IsHitTestVisible="{Binding IsHitTestVisible, ElementName=Bar}" l:OnVideo.Area="True"
+              WindowChrome.IsHitTestVisibleInChrome="True">
+            <Border x:Name="PreviousEdge" HorizontalAlignment="Left">
+                <Button x:Name="SidePrevious" Style="{StaticResource ClipArrow}" Click="OnPrev" IsTabStop="False"
+                        ToolTip="{l:T viewer.previous}" AutomationProperties.Name="{l:T viewer.previous}">
+                    <l:PhIcon Kind="caret-left" Mirrors="True" Size="26"/>
+                </Button>
+            </Border>
+            <Border x:Name="NextEdge" HorizontalAlignment="Right">
+                <Button x:Name="SideNext" Style="{StaticResource ClipArrow}" Click="OnNext" IsTabStop="False"
+                        ToolTip="{l:T viewer.next}" AutomationProperties.Name="{l:T viewer.next}">
+                    <l:PhIcon Kind="caret-right" Mirrors="True" Size="26"/>
+                </Button>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

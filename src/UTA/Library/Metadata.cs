@@ -21,7 +21,13 @@ internal sealed record Meta(string Title,string Original,string Description,stri
     public Episode? Next(DateOnly today)=>Episodes.Append(Scheduled)
         .OfType<Episode>().Where(e=>e.AirDate>=today && e.Number>0 && e.Season>0).OrderBy(e=>e.AirDate).FirstOrDefault();
 }
-internal record MatchOption(string Provider,int Id,string Title,string Year,string Original,string[]? Aliases=null);
+internal record MatchOption(string Provider,int Id,string Title,string Year,string Original,string[]? Aliases=null)
+{
+    public string Preview {get;init;}="";
+    public string Score {get;init;}="";
+    public int Count {get;init;}
+    public string Type {get;init;}="";
+}
 
 internal enum FetchIssue { None, Offline, NoMatch, Unclear, Unavailable, TokenRequired, TokenRejected, Review, ArtworkMissing, ArtworkUnavailable }
 
@@ -73,10 +79,17 @@ internal static class Metadata
     static string Year(JsonNode? n)=>S(n).Split('-')[0];
     static string Plain(JsonNode? n)=>WebUtility.HtmlDecode(Regex.Replace(S(n),@"<[^>]*>",""));
     static string Img(JsonNode? n,string scale="w500")=>S(n)==""?"":"https://image.tmdb.org/t/p/"+scale+S(n);
-    public static async Task<List<MatchOption>> Search(string title,bool movie,CancellationToken ct,bool anime=false,Action<FetchIssue>? report=null)
+    internal static string ManualQuery(string title,string provider)
+    {
+        var text=title.Trim();
+        if(provider=="movie")return text;
+        var first=Regex.Replace(text,@"(?i)\s+(?:season\s*0*1|1st\s+season|s01)$","").TrimEnd(' ', '-', ':');
+        return first.Length>0?first:text;
+    }
+    public static async Task<List<MatchOption>> Search(string title,bool movie,CancellationToken ct,bool anime=false,Action<FetchIssue>? report=null,string? provider=null)
     {
         var options=new List<MatchOption>();
-        string q=Uri.EscapeDataString(title);
+        string q=Uri.EscapeDataString(provider==null?title:ManualQuery(title,provider));
         int sources=0;
         FetchIssue failures=FetchIssue.None;
         void Failed(Exception ex)
@@ -84,42 +97,43 @@ internal static class Metadata
             var issue=Classify(ex);
             if(failures==FetchIssue.None || issue is FetchIssue.Offline or FetchIssue.TokenRejected)failures=issue;
         }
-        if(anime || movie)
+        if(provider==null?anime || movie:provider=="Kitsu")
         try{
             var list=(await Json(Kitsu+"?filter%5Btext%5D="+q,ct))["data"]!.AsArray();
             sources++;
             foreach(var row in list.Take(8)){
                 var x=row!["attributes"]!;
-                if(movie&&S(x["subtype"])!="movie")continue;
+                if(provider==null&&movie&&S(x["subtype"])!="movie")continue;
                 var aliases=x["titles"]!.AsObject().Select(k=>S(k.Value)).Concat(x["abbreviatedTitles"]?.AsArray().Select(S)??[]).ToArray();
-                options.Add(new("Kitsu",N(row["id"]),S(x["canonicalTitle"]),Year(x["startDate"]),S(x["titles"]?["ja_jp"]),aliases));
+                options.Add(new("Kitsu",N(row["id"]),S(x["canonicalTitle"]),Year(x["startDate"]),S(x["titles"]?["ja_jp"]),aliases)
+                    {Preview=S(x["posterImage"]?["medium"]??x["posterImage"]?["small"]),Score=S(x["averageRating"])+"%",Count=N(x["episodeCount"]),Type=S(x["subtype"])});
             }
         }catch(Exception ex)when(!ct.IsCancellationRequested){Failed(ex);}
-        if(!movie)
+        if(provider==null?!movie:provider=="TVmaze")
         try{
             var list=(await Json(Maze+"/search/shows?q="+q,ct)).AsArray();
             sources++;
             foreach(var n in list.Take(6))
             {
                 var x=n!["show"]!;
-                options.Add(new("TVmaze",N(x["id"]),S(x["name"]),Year(x["premiered"]),""));
+                options.Add(new("TVmaze",N(x["id"]),S(x["name"]),Year(x["premiered"]),""){Preview=S(x["image"]?["medium"]),Score=S(x["rating"]?["average"]),Type=S(x["type"])});
             }
         }catch(Exception ex)when(!ct.IsCancellationRequested){Failed(ex);}
-        if(Token.Length>0)
+        if((provider is null or "tv" or "movie") && Token.Length>0)
         try{
-            string type=movie?"movie":"tv";
+            string type=provider??(movie?"movie":"tv");
             var data=await Json($"{Tmdb}/search/{type}?language=ar-SA&query={q}",ct);
             sources++;
             foreach(var n in data["results"]!.AsArray().Take(6))
             {
                 var x=n!;
-                options.Add(new(type,N(x["id"]),S(x["title"]??x["name"]),Year(x["release_date"]??x["first_air_date"]),S(x["original_title"]??x["original_name"])));
+                options.Add(new(type,N(x["id"]),S(x["title"]??x["name"]),Year(x["release_date"]??x["first_air_date"]),S(x["original_title"]??x["original_name"])){Preview=Img(x["poster_path"]),Score=S(x["vote_average"]),Type=type});
             }
         }catch(Exception ex)when(!ct.IsCancellationRequested){Failed(ex);}
         report?.Invoke(options.Count>0?FetchIssue.None:
             failures==FetchIssue.TokenRejected?failures:
             sources==0 && failures!=FetchIssue.None?failures:
-            movie && Token==""?FetchIssue.TokenRequired:FetchIssue.NoMatch);
+            (provider==null?movie:provider is "tv" or "movie") && Token==""?FetchIssue.TokenRequired:FetchIssue.NoMatch);
         return options;
     }
     public static async Task<Meta> Get(MatchOption opt,CancellationToken ct)
@@ -257,9 +271,16 @@ internal static class Metadata
             }
         });
     }
+    internal static async Task Match(Catalog db,string key,MatchOption option,CancellationToken ct)
+    {
+        await work.WaitAsync(ct);
+        try{await Assign(db,key,option,ct);}
+        finally{work.Release();}
+    }
     public static async Task Assign(Catalog db,string key,MatchOption option,CancellationToken ct)
     {
         var meta=await Get(option,ct);
+        ct.ThrowIfCancellationRequested();
         var w=db.For(key);
         w.Pinned=option;w.Data=meta;w.Candidates=[];
         db.Put(key,w);
@@ -367,15 +388,16 @@ internal static class Metadata
             {
                 // One fallback query at most. Retain original candidates for manual review.
                 var known=db.For(a.Show);
-                var alias=known.Aliases.Concat(known.Data?.Names??[])
+                var aliases=known.Aliases.Concat(known.Data?.Names??[]).Append(MediaName.PartAlias(title)??"")
                     .Append(a.Name.Title).Append(title.Replace("&"," and "))
                     .Append(Regex.Replace(title,@"\band\b","&",RegexOptions.IgnoreCase))
                     .Select(MediaName.Display)
-                    .FirstOrDefault(x=>x.Length>=3 && x.Any(char.IsLetter) && MediaName.Normalize(x)!=normal);
+                    .Where(x=>x.Length>=3 && x.Any(char.IsLetter) && MediaName.Normalize(x)!=normal).Distinct().ToArray();
+                var alias=aliases.FirstOrDefault();
                 if(alias!=null&&!GameMode.Busy)
                 {
                     var alternate=MediaName.Normalize(alias);
-                    matches=results.Where(m=>MatchesTitle(m,alternate,a.Name.Year)).ToList();
+                    matches=results.Where(m=>aliases.Any(t=>MatchesTitle(m,MediaName.Normalize(t),a.Name.Year))).ToList();
                     if(matches.Count==0)
                     {
                         var extra=await Search(alias,film,ct,anime,value=>issue=value);
@@ -388,7 +410,7 @@ internal static class Metadata
             // exact anime match. Keep all results available for manual correction.
             if(a.Kind=="anime" && matches.Count(x=>x.Provider=="Kitsu")==1)
                 matches=matches.Where(x=>x.Provider=="Kitsu").ToList();
-            if(matches.Count==0 && title.Length>=6)
+            if(matches.Count==0 && title.Length>=6 && MediaName.PartAlias(title)==null)
                 matches=results.Where(m=>m.Title.StartsWith(title+":",StringComparison.OrdinalIgnoreCase)&&(a.Name.Year==0||m.Year==a.Name.Year.ToString())).ToList();
             if(matches.Count>0 && matches.GroupBy(m=>m.Provider).All(g=>g.Count()==1) && matches.Select(m=>m.Year).Where(y=>y!="").Distinct().Count()<=1)
             {

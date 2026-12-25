@@ -30,7 +30,7 @@ internal sealed partial class Hub
     void Fix(Asset[] a)
     {
         body.Children.Clear();scroll.ScrollToTop();
-        Row(Btn("‹  "+TitleOf(a),Render),Btn(L("بحث عن معلومات","Search metadata"),()=>Candidates(a)),Btn(L("تعديل الاسم والغلاف","Title & poster"),()=>Edit(a)));
+        Row(Btn("‹  "+TitleOf(a),Render),Btn(L("بحث عن معلومات","Search Metadata"),()=>Candidates(a),true),Btn(L("تحديث المعلومات","Refresh metadata"),()=>RefreshMetadata([a[0].Show])),Btn(L("تعديل الاسم والغلاف","Title & poster"),()=>Edit(a)));
         Say(L("تغيير التصنيف","Change media type"),17,mint);
         var types=Row();
         foreach(var k in new[]{"auto","anime","movies","series","local","unmatched"})

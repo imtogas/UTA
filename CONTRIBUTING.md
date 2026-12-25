@@ -13,4 +13,4 @@ With OBS Studio 32.2.2 and the player dependencies staged, run the following fro
 dotnet run --project tests/UTA.Tests -c Release
 ```
 
-For packaging, use Inno Setup and the matching release tag. The packaging script expects the local tag uta-2.1.1-share to point to v2.1.1, the pinned archives listed in docs/release-172.sha256 and the runtime inventory in tools/beta-files.txt. Review tools/package-release.ps1 for staging paths.
+For packaging, use Inno Setup and the matching release tag. The packaging script expects the local tag uta-2.1.2-share to point to v2.1.2, the pinned archives listed in docs/release-172.sha256 and the runtime inventory in tools/beta-files.txt. Review tools/package-release.ps1 for staging paths.

@@ -123,6 +123,8 @@ internal sealed partial class Hub
         }
         menu.Items.Add(change);
         Add(L("تصحيح المطابقة","Fix match"),"pencil-simple",()=>{ShowTitle(title[0].Show);Fix(title);});
+        if(title.Any(EpisodeRename.Regular))
+            Add(L("إعادة تسمية الحلقات","Rename Episodes"),"pencil-simple",()=>RenameEpisodes(title));
         if(available!=null)Add(L("فتح موقع الملف","Open file location"),"folder-open",()=>{
             Process.Start(new ProcessStartInfo("explorer.exe","/select,\""+available.Path+"\""){UseShellExecute=true});
         });

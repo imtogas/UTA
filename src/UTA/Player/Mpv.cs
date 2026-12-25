@@ -96,7 +96,7 @@ internal sealed class Mpv : IDisposable
         finally { foreach (var p in pointers) if (p != 0) Marshal.FreeCoTaskMem(p); }
     }
 
-    public void Events(Action<int,int> deliver, Action<string> error)
+    public void Events(Action<int,int> deliver, Action<string,string> error)
     {
         for (int i=0; i<128; i++)
         {
@@ -105,14 +105,14 @@ internal sealed class Mpv : IDisposable
             if (e.Id == 2)
             {
                 string line = Str(Marshal.ReadIntPtr(e.Data, 2*IntPtr.Size)).Trim();
-                if (line.Length > 0) error(line);
+                if (line.Length > 0) error(Str(Marshal.ReadIntPtr(e.Data)),line);
             }
             else deliver(e.Id, e.Id == 7 ? Marshal.ReadInt32(e.Data) : 0);
         }
     }
 }
 
-internal record Track(int Id, string Label,string Title="");
+internal record Track(int Id, string Label,string Title="",int Stream=-1,string External="");
 internal record Details(Track[] Audio, Track[] Subs, Track[] Chapters, string[] Paths, string Info,int Dropped=0);
 internal record Playback(string Path, int Index, double Time, double Duration, bool Paused, bool Muted,
     double Volume, double Speed, int Audio, int Sub, int Secondary, int Chapter, double AudioDelay, double SubDelay, double SubScale, double SubPos, double Zoom, string Aspect, Details? Details);
@@ -126,6 +126,14 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
     bool resume=true;
     public void Resume(bool enabled)=>Send(_=>resume=enabled);
     TrackSelection? selection;
+    public void AlignLine(string path,int id,double start)=>Send(m=>{
+        if(!loaded||selection==null||current!=path||m.Int("sid")!=id)return;
+        if(!double.TryParse(m.Get("time-pos"),CultureInfo.InvariantCulture,out var time)||!double.IsFinite(time))return;
+        string delay=Mpv.F(time-start);
+        m.Set("file-local-options/sub-delay",delay);
+        selection.Options["sub-delay"]=delay;
+        selections.Save(selection);
+    });
     public void TrackOption(string key,string value) => Send(m=>{
         if (!loaded || selection==null) return;
         if (key=="sid" && value!="no" && m.Get("secondary-sid")==value)
@@ -232,6 +240,7 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
         {
             using var m = new Mpv(hwnd,config,silent);
             long handoffUntil=0;
+            var diagnostics=new SeekDiagnostics();
             while (!closing)
             {
                 // Pick up FILE_LOADED quickly during an episode handoff, without polling faster at idle.
@@ -245,8 +254,11 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
                 {
                     switch (id)
                     {
+                        case 20: diagnostics.Seek(Environment.TickCount64);break;
+                        case 21: diagnostics.Restart();refresh=true;break;
                         case 1: closing = true; end(); break;
                         case 7: // END_FILE, use the old path even if mpv has already advanced
+                            diagnostics=new SeekDiagnostics();
                             if (reason == 0 && loaded) { progress.Clear(current); Record(true); }
                             else if (reason == 4) error("mpv · " + Path.GetFileName(current) + " · playback error");
                             else Save();
@@ -286,10 +298,20 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
                             if (time > 0) m.Command("seek",Mpv.F(time),"absolute+exact");
                             refresh = true;
                             break;
-                        case 17: case 18: case 21: refresh = true; break;
+                        case 17: case 18: refresh = true; break;
                     }
-                }, error);
+                }, (source,message)=>{
+                    if(!diagnostics.Defer(message,Environment.TickCount64)){error(message);return;}
+                    if(diagnostics.Count==1)AppLog.Write(config,$"Seek [{source}] at {m.Get("time-pos")} hw={m.Get("hwdec-current")} {message}");
+                });
                 if (closing) break;
+                if(diagnostics.Pending){
+                    var outcome=diagnostics.Poll(Environment.TickCount64,m.Get("seeking")!="yes"&&m.Get("vo-configured")=="yes",m.Number("time-pos"));
+                    if(outcome!=null){
+                        AppLog.Write(config,$"Seek decoder messages: {outcome.Value.Count}, resumed={outcome.Value.Recovered}");
+                        if(!outcome.Value.Recovered)error(outcome.Value.Message);
+                    }
+                }
                 long now = Environment.TickCount64;
                 if (!loaded && (!refresh || m.Get("idle-active")!="yes")) continue;
                 bool full = refresh || Inspecting && now-lastDetails > 1100;
@@ -333,7 +355,8 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
             if (type is not ("audio" or "sub")) continue;
             int id=m.Int(prefix+"id");
             string label=string.Join(" · ", new[]{m.Get(prefix+"lang"),m.Get(prefix+"title"),Path.GetFileName(m.Get(prefix+"external-filename")),m.Get(prefix+"codec")}.Where(s=>s!="").Distinct());
-            (type=="audio" ? audio : subs).Add(new(id,$"{id}   {label}"));
+            if(type=="audio")audio.Add(new(id,$"{id}   {label}"));
+            else subs.Add(new(id,$"{id}   {label}",Stream:m.Int(prefix+"ff-index"),External:m.Get(prefix+"external-filename")));
         }
         for (int i=0,n=m.Int("chapter-list/count");i<n;i++)
         {

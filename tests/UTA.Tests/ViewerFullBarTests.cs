@@ -61,6 +61,67 @@ public static class ViewerFullBarTests
     }
 
     [Test]
+    public static void Clip_arrows_flank_the_play_mark() => TestKit.OnSta(() => Instant(() =>
+    {
+        var viewer = Opened();
+        viewer.PreviousEdge.Visibility = viewer.NextEdge.Visibility = Visibility.Visible;
+        viewer.Video.Source = new System.Windows.Media.DrawingImage(new System.Windows.Media.GeometryDrawing(
+            System.Windows.Media.Brushes.DarkSlateGray, null, new System.Windows.Media.RectangleGeometry(new Rect(0, 0, 1920, 1080))));
+        Full(viewer, true);
+        viewer.PlayMark.Visibility = Visibility.Visible;
+        foreach (var size in new[] { new Size(800, 340), new Size(1920, 1080) })
+        {
+            viewer.Measure(size);
+            viewer.Arrange(new Rect(size));
+            viewer.UpdateLayout();
+            double Center(FrameworkElement el) => el.TranslatePoint(new Point(el.ActualWidth / 2, el.ActualHeight / 2), viewer).X;
+            double left = Center(viewer.SidePrevious), right = Center(viewer.SideNext);
+            Assert.Near(Center(viewer.PlayMark), (left + right) / 2, 1, "balanced around play");
+            double gutter = (size.Width - viewer.Frame.ActualWidth) / 2;
+            Assert.Near(gutter >= 50 ? gutter / 2 : 37, Math.Min(left, right), 1, "in side space or near edge");
+            Assert.True(viewer.SideNavigation.TranslatePoint(new Point(0, viewer.SideNavigation.ActualHeight),viewer).Y
+                < viewer.Bar.TranslatePoint(new Point(), viewer).Y, "clear of the seek bar");
+            if (Environment.GetEnvironmentVariable("UTA_ARROW_PREVIEW") is {} folder && size.Width == 800)
+            {
+                foreach (var state in new[]{"paused","playing"})
+                {
+                    viewer.PlayMark.Visibility = state=="paused"?Visibility.Visible:Visibility.Collapsed;
+                    viewer.UpdateLayout();
+                    var image = new System.Windows.Media.Imaging.RenderTargetBitmap(800,340,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                    image.Render(viewer);
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    using var file = File.Create(Path.Combine(folder,state+".png"));
+                    png.Save(file);
+                }
+                viewer.PlayMark.Visibility = Visibility.Visible;
+            }
+        }
+    }));
+
+    [Test]
+    public static void Side_arrows_step_between_clips_without_leaving_full_screen() => TestKit.OnSta(() => Instant(() =>
+    {
+        var viewer = Opened();
+        ClipItem Clip(string name) => new() { Name = name, Path = @"C:\kairos-test\" + name + ".mp4",
+            App = "Test", Time = DateTime.Today, Size = 100 };
+        var first = Clip("First");
+        var second = Clip("Second");
+        viewer.Neighbor = (clip, step) => clip == first && step == 1 ? second : clip == second && step == -1 ? first : null;
+        viewer.Show(first);
+        Full(viewer, true);
+        Assert.Equal(Visibility.Collapsed, viewer.PreviousEdge.Visibility);
+        Assert.Equal(Visibility.Visible, viewer.NextEdge.Visibility);
+        viewer.SideNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(second.TitleText, viewer.Heading.Text);
+        Assert.Equal(Visibility.Collapsed, viewer.NextEdge.Visibility);
+        Assert.Equal(Visibility.Visible, viewer.PreviousEdge.Visibility);
+        viewer.SidePrevious.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(first.TitleText, viewer.Heading.Text);
+        Assert.True(viewer.TopBarShown, "still in full screen");
+    }));
+
+    [Test]
     public static void In_full_screen_the_top_bar_comes_and_goes_with_the_controls() => TestKit.OnSta(() => Instant(() =>
     {
         var viewer = Opened();

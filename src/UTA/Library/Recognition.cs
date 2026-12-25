@@ -10,6 +10,7 @@ internal sealed class Recognition(Catalog db)
     MediaName Name(Asset a)
     {
         if(parsed.TryGetValue(a.Path,out var cached)&&cached.Item1==a.Stamp)return cached.Item2;
+        if(a.SubtitleName!=null)return a.SubtitleName;
         var n=MediaName.Parse(a.Path.Split('|').Last(),a.Kind=="subs"?"subs":"anime");
         if(a.Kind=="subs" && n.Lang=="")n=n with{Lang=a.Name.Lang};
         parsed[a.Path]=(a.Stamp,n);
@@ -105,15 +106,26 @@ internal sealed class Recognition(Catalog db)
             result.Add(item with{Kind=kind,Name=n,Identity=key});
             if(!inherit.TryGetValue(key,out var from))inherit[key]=from=[];
             from.Add(legacy);
+            // Auto roots used a series key at scan time and an anime key in the UI.
+            // Part-aware reparsing must retain the settings attached to that prior UI key.
+            int separator=legacy.IndexOf('|');
+            if(separator>=0 && kind=="anime" && legacy.StartsWith("series|") && n.Episode>0)
+                from.Add("anime"+legacy[separator..]);
         }
+        var tracks=db.All<SeriesTrack>();
         foreach(var (key,sources) in inherit)
         {
             var source=sources.Where(old.ContainsKey).Where(k=>k!=key).Select(k=>old[k]).ToArray();
-            if(source.Length==0||db.Get<Migration>(key)!=null)continue;
+            if(source.Length==0&&!sources.Any(k=>k!=key&&(tracks.ContainsKey(k+"|aid")||tracks.ContainsKey(k+"|sid"))))continue;
+            if(db.Get<Migration>(key)!=null)continue;
             db.BeforeRegrouping();
-            var target=db.Get<Work>(key)??source.OrderByDescending(w=>w.Data!=null).First();
+            var target=db.Get<Work>(key)??source.OrderByDescending(w=>w.Data!=null).FirstOrDefault()??new Work();
             foreach(var w in source)Merge(target,w);
+            if(target.Pinned==null&&target.Data==null){target.Checked=default;target.RetryAt=default;target.Failures=0;target.Candidates=[];}
             db.Put(key,target);db.Put(key,new Migration(true));
+            foreach(var suffix in new[]{"|aid","|sid"})
+                if(!tracks.ContainsKey(key+suffix) && sources.Select(k=>tracks.GetValueOrDefault(k+suffix)).FirstOrDefault(t=>t!=null) is {} choice)
+                    db.Put(key+suffix,choice);
         }
         return result.ToArray();
     }

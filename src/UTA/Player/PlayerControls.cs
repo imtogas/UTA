@@ -100,6 +100,7 @@ public partial class PlayerWindow
         "about"=>L("حول UTA","About UTA"),
         "list"=>L("قائمة التشغيل","Playlist"),
         "subtitles"=>L("الترجمة","Subtitles"),
+        "sync"=>L("مزامنة مباشرة","Live sync"),
         "tracks"=>L("الصوت والترجمة","Audio & subtitles"),
         "basic" or "basic-video" or "basic-audio" or "basic-playback"=>L("إعدادات المشغّل","Player settings"),
         "output"=>L("مخرج صوت المشغّل","Player audio output"),
@@ -134,11 +135,13 @@ public partial class PlayerWindow
     }
     void HideSide(object? sender=null,RoutedEventArgs? e=null)
     {
+        CancelSubtitleJob();
         if(engine!=null)engine.Inspecting=false;
         EndEmbeddedSettings();pane="";Side.Visibility=Visibility.Collapsed;SettingsTarget.Children.Clear();Wake();
     }
     void DrawPane()
     {
+        CancelSubtitleJob();
         SettingsTarget.Children.Clear();
         SideTitle.Text=TitleFor(pane);
         switch(pane)
@@ -148,6 +151,7 @@ public partial class PlayerWindow
             case "about": AboutPane(); break;
             case "list": QueuePane(); break;
             case "tracks": TracksPane(); break;
+            case "sync": SyncPane(); break;
             case "subtitles": SubtitlePane(); break;
             case "view": ViewPane(); break;
             case "image": ImagePane(); break;
@@ -265,8 +269,11 @@ public partial class PlayerWindow
                 });
         }
         Tracks(L("الصوت","Audio"),details?.Audio??[],state?.Audio??-1,"aid",true);
+
         Tracks(L("الترجمة","Subtitles"),details?.Subs??[],state?.Sub??-1,"sid",true);
         Tracks(L("ترجمة ثانية","Secondary subtitles"),details?.Subs.Where(t=>t.Id!=state?.Sub).ToArray()??[],state?.Secondary??-1,"secondary-sid",true);
+
+        Row(TitleFor("sync"),()=>Switch("sync"),true);
         Row(L("إضافة ترجمة خارجية","Add external subtitle"),()=>{
             var files=Pick("Subtitles|"+string.Join(';',LocalFiles.Sub.Select(ext=>"*"+ext))+"|All files|*.*");
             if(files.Length>0)Files(files);

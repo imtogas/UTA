@@ -262,7 +262,14 @@ public partial class PlayerWindow : Window
         if(ending)return;
         var old=state;
         state=s;
-        if(old?.Path!=s.Path || old?.Index!=s.Index){ClearPreview();ResetEpisodeChoice();}
+        if(old?.Path!=s.Path || old?.Index!=s.Index){
+            ClearPreview();ResetEpisodeChoice();CancelSubtitleJob();syncCache=null;
+            if(pane=="tracks")details=null;
+        }
+        if(pane=="sync"){
+            if(old?.Path!=s.Path||old?.Sub!=s.Sub)Switch("tracks");
+            else updateLine?.Invoke();
+        }
         if(s.Path!="" && old?.Path!=s.Path && currentPlan is {} plan)
         {
             bool member=plan.Files.ContainsKey(s.Path);
@@ -498,6 +505,7 @@ public partial class PlayerWindow : Window
     }
     void Keys(object sender,KeyEventArgs e)
     {
+        if(pane=="sync" && e.OriginalSource is ListBox or ListBoxItem && e.Key is Key.Enter or Key.Up or Key.Down or Key.Home or Key.End or Key.PageDown or Key.PageUp)return;
         if(Keyboard.FocusedElement is TextBox or PasswordBox or ComboBox && e.Key!=Key.System && e.Key!=Key.Escape)return;
         var key=e.Key==Key.System?e.SystemKey:e.Key;
         var mods=Keyboard.Modifiers;

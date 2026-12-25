@@ -35,6 +35,7 @@ public static class WorkspacePreviewTests
         var fixtures=Environment.GetEnvironmentVariable("UTA_PLAYER_FIXTURES");
         if(fixtures!=null)
         {
+            fixtures=Path.GetFullPath(fixtures);
             Directory.CreateDirectory(LocalFiles.Root);
             File.WriteAllText(Path.Combine(LocalFiles.Root,"mpv.conf"),"ao=null\nmute=yes\n");
             LocalFiles.Write(Path.Combine(LocalFiles.Root,"preferences.json"),new PlayerPrefs{Mute=true,Volume=0});
@@ -118,6 +119,50 @@ public static class WorkspacePreviewTests
         }
         w.Width=1360;w.Height=900;
         hub.Open("home");Shot("home22");
+        using(var previewDb=new Catalog(LocalFiles.Root)){
+            var title=previewDb.Recognized().Where(a=>a.Name.Title=="Night Sky").ToArray();
+            title=title.Select(a=>{
+                File.WriteAllText(a.Path,"preview");
+                var info=new FileInfo(a.Path);
+                return a with{Stamp=info.LastWriteTimeUtc.Ticks,Size=info.Length};
+            }).ToArray();
+            var dialog=hub.RenameWindow(title);
+            dialog.WindowStartupLocation=WindowStartupLocation.Manual;
+            dialog.Left=-10000;dialog.Top=-10000;dialog.ShowActivated=false;dialog.ShowInTaskbar=false;
+            dialog.Show();Pump(120);dialog.UpdateLayout();
+            var list=((System.Windows.Controls.DockPanel)dialog.Content).Children.OfType<System.Windows.Controls.ListBox>().Single();
+            Assert.Equal(3,list.Items.Count,"Season preview");
+            var group=((System.Windows.Controls.DockPanel)dialog.Content).Children.OfType<System.Windows.Controls.WrapPanel>()
+                .SelectMany(el=>el.Children.OfType<System.Windows.Controls.StackPanel>())
+                .SelectMany(el=>el.Children.OfType<System.Windows.Controls.ComboBox>()).First();
+            Assert.Equal("All",group.Items[0].ToString());
+            group.SelectedIndex=1;
+            group.SelectedIndex=0;
+            Assert.Equal(3,list.Items.Count,"All preview");
+            Assert.True(((System.Windows.Controls.DockPanel)dialog.Content).Children.OfType<System.Windows.Controls.WrapPanel>()
+                .SelectMany(el=>el.Children.OfType<System.Windows.Controls.Button>()).Any(b=>b.Content.ToString()=="Apply names"&&b.IsEnabled),"Valid targets");
+            var manual=((System.Windows.Controls.DockPanel)dialog.Content).Children.OfType<System.Windows.Controls.WrapPanel>()
+                .SelectMany(el=>el.Children.OfType<System.Windows.Controls.CheckBox>()).Single();
+            manual.IsChecked=true;
+            void ClickEpisode(int i){
+                dialog.UpdateLayout();
+                var row=(System.Windows.Controls.ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(i);
+                row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){
+                    RoutedEvent=System.Windows.Input.Mouse.PreviewMouseDownEvent});
+                dialog.UpdateLayout();
+            }
+            string Proposed(int i)=>((System.Windows.Controls.StackPanel)((System.Windows.Controls.Border)list.Items[i]).Child).Children
+                .OfType<System.Windows.Controls.TextBlock>().Last().Text;
+            ClickEpisode(2);ClickEpisode(0);
+            Assert.True(Proposed(2).Contains("Episode 1.mkv")&&Proposed(0).Contains("Episode 2.mkv")&&!Proposed(1).Contains("→"),"Manual click order");
+            ClickEpisode(2);Assert.True(Proposed(0).Contains("Episode 1.mkv"),"Deselect renumbers remaining picks");
+            ClickEpisode(1);ClickEpisode(2);ClickEpisode(0);ClickEpisode(0);
+            var bitmap=new RenderTargetBitmap((int)dialog.ActualWidth,(int)dialog.ActualHeight,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(dialog);
+            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using(var file=File.Create(Path.Combine(output,"rename.png")))encoder.Save(file);
+            dialog.Close();
+        }
         Assert.True(!Ui.Genesis.Enabled,"Classic by default");
         hub.SetGenesis(true);
         Assert.True(Ui.Genesis.Enabled && !Ui.Genesis.Sync(),"Theme saved");
@@ -144,6 +189,26 @@ public static class WorkspacePreviewTests
             w.Play(new([Path.Combine(fixtures,"sample.mkv")]));
             for(int n=0;n<70&&w.Seek.Value<=0;n++)Pump(75);
             Assert.True(w.VideoActive&&w.Seek.Maximum>1&&w.Seek.Value>0,"Real video plays");
+            TestFfmpeg.Load();
+            w.Section("player-settings tracks");
+            Pump(650);Shot("subtitle-menu");
+            var combo=w.Pane.Children.OfType<System.Windows.Controls.ComboBox>().ElementAt(1);
+            Assert.True(!combo.Items.Cast<string>().Any(i=>i.Contains("0:00:15")),"Plain subtitle menu");
+            combo.SelectedIndex=1;Pump(450);
+            w.Section("player-settings sync");Pump(450);Shot("live-sync");
+            var lines=w.Pane.Children.OfType<System.Windows.Controls.ListBox>().Single();
+            var item=(System.Windows.Controls.ListBoxItem)lines.ItemContainerGenerator.ContainerFromIndex(0);
+            item.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){
+                RoutedEvent=System.Windows.Input.Mouse.PreviewMouseDownEvent});
+            Assert.Equal(0,lines.SelectedIndex,"Click aligned the first line");
+            Pump(350);
+            Assert.True(new TrackStore(LocalFiles.Root).Load(Path.Combine(fixtures,"sample.mkv")).Options.ContainsKey("sub-delay"),"Mouse alignment saved");
+            lines.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(w),0,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent});
+            Pump(400);Shot("aligned");
+            var stored=new TrackStore(LocalFiles.Root).Load(Path.Combine(fixtures,"sample.mkv"));
+            Assert.True(stored.Options.TryGetValue("sub-delay",out var saved)&&double.Parse(saved,System.Globalization.CultureInfo.InvariantCulture)>0,"Alignment saved");
+            w.Section("player");
         }
         else {w.Host.Visibility=Visibility.Visible;w.Landing.Visibility=Visibility.Collapsed;}
         var startTime=w.Seek.Value;

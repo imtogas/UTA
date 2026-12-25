@@ -72,6 +72,23 @@ public static class MediaPolishTests
         Assert.True(Sample(60,60)==null,"Neutral fallback");
     }
 
+    [Test]
+    public static void Manual_metadata_first_season_and_pinned_refresh()
+    {
+        foreach(var q in new[]{"Haikyuu Season 1","Haikyuu 1st Season","Haikyuu S01"})
+            Assert.True(Metadata.ManualQuery(q,"Kitsu")=="Haikyuu","First season is the base title");
+        foreach(var q in new[]{"86","Example Season 2","Example Part 2","Season 1"})
+            Assert.True(Metadata.ManualQuery(q,"Kitsu")==q,"Keep identifying numbers");
+        var root=Path.Combine(Path.GetTempPath(),"manual-match");
+        var key=Episode(1).Show;
+        using(var db=new Catalog(root)){
+            db.Put(key,new Work{Pinned=new("Kitsu",8133,"Haikyuu!!","2014",""){Count=25},Favorite=true});
+            Metadata.Refresh(db,[key]);
+        }
+        using var reopened=new Catalog(root);
+        Assert.True(reopened.For(key) is {Favorite:true,Pinned:{Provider:"Kitsu",Id:8133,Count:25}},"Keep selected ID on refresh");
+    }
+
     static Asset Episode(int number,string part="")=>new($"test-{number}.mkv","","anime",1,1,default,
         new MediaName("Example",2026,1,number,number,part,"","",""));
 

@@ -232,6 +232,12 @@ internal sealed class LibraryIndex(Catalog db,Action changed,Func<bool>? playbac
             catch(Exception e){if(!token.IsCancellationRequested){Error=e.Message;AppLog.Write(db.Folder,e.Message);changed();}}
         }
     }
+    internal async Task Exclusive(Action change)
+    {
+        await serial.WaitAsync();
+        try{await Task.Run(change);}
+        finally{serial.Release();}
+    }
     public async Task Scan(string[] dirs,CancellationToken token)
     {
         await serial.WaitAsync(token);

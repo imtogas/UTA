@@ -35,8 +35,16 @@ internal sealed partial class Hub
         foreach(var f in a)viewing.Mark(f.Path,done,f.Seconds);
         Reload();
     }
-    static Episode? Info(Asset a,Meta? meta)=>a.Name.Season<0?meta?.Episodes.ElementAtOrDefault(a.Name.Episode-1):
-        meta?.Episodes.FirstOrDefault(e=>e.Season==a.Name.Season && e.Number==a.Name.Episode);
+    // A provider may number a standalone part from 13, or restart it from 1.
+    // Only use positional indexing for a multi-season absolute list or evidence of local renumbering.
+    static bool UseProviderNumbers(Episode[] episodes,IEnumerable<int> local)
+    {
+        if(episodes.Length==0||episodes[0].Season!=episodes[^1].Season)return false;
+        return episodes[0].Number==1||local.Min()>=episodes[0].Number;
+    }
+    internal static Episode? Info(Asset a,Episode[] episodes,bool useNumbers)=>a.Name.Season<0?
+        (useNumbers?episodes.FirstOrDefault(e=>e.Number==a.Name.Episode):episodes.ElementAtOrDefault(a.Name.Episode-1)):
+        episodes.FirstOrDefault(e=>e.Season==a.Name.Season && e.Number==a.Name.Episode);
     internal static string Missing(Asset[] a,Meta? meta)
     {
         var numbers=a.Where(x=>x.Name.Episode>0 && x.Name.Part=="")
@@ -47,6 +55,7 @@ internal sealed partial class Hub
         var episodes=meta?.Episodes.Where(e=>e.Number>0 && e.Season>0).DistinctBy(e=>(e.Season,e.Number))
             .OrderBy(e=>e.Season).ThenBy(e=>e.Number).ToArray()??[];
         bool absolute=numbers.All(x=>x.Season<0);
+        bool provider=absolute&&UseProviderNumbers(episodes,numbers.Select(n=>n.Number));
         var expected=new HashSet<(int Season,int Number)>();
         var future=new HashSet<(int Season,int Number)>();
         foreach(var season in numbers.GroupBy(x=>x.Season))
@@ -59,12 +68,12 @@ internal sealed partial class Hub
         for(int i=0;i<episodes.Length;i++)
         {
             var ep=episodes[i];
-            var slot=absolute?(-1,i+1):(ep.Season,ep.Number);
+            var slot=absolute?(-1,provider?ep.Number:i+1):(ep.Season,ep.Number);
             if(ep.AirDate>today)future.Add(slot);
             else if(ep.AirDate!=null || meta?.Status.ToLowerInvariant() is "finished" or "ended" or "canceled" or "cancelled" || slot.Item2<=last.GetValueOrDefault(slot.Item1))
                 expected.Add(slot);
         }
-        if(meta is {Total:>0 and <=10000,Seasons:<=1} && (meta.Status.ToLowerInvariant() is "finished" or "ended") &&
+        if(!(provider&&episodes[0].Number>1)&&meta is {Total:>0 and <=10000,Seasons:<=1} && (meta.Status.ToLowerInvariant() is "finished" or "ended") &&
             numbers.All(x=>x.Season<=1))
             for(int i=1;i<=meta.Total;i++)expected.Add((absolute?-1:1,i));
         var gaps=expected.Except(numbers).Except(future)
@@ -108,6 +117,8 @@ internal sealed partial class Hub
         if(missing!="")body.Children.Add(new Expander{Header=(meta?.Episodes.Count>0?L("الحلقات الناقصة   ","Missing episodes   "):L("فجوات محلية   ","Local gaps   "))+missing.Split(' ')[0],Content=T(missing,13,muted),Margin=new(6)});
         var options=db.Options;
         var hide=options.HideSpoilers;
+        var episodeList=meta?.Episodes.Where(e=>e.Season>0&&e.Number>0).OrderBy(e=>e.Season).ThenBy(e=>e.Number).ToArray()??[];
+        var useNumbers=UseProviderNumbers(episodeList,a.Where(x=>x.Name.Season<0).Select(x=>x.Name.Episode).DefaultIfEmpty(1));
         var seasons=a.GroupBy(x=>x.Name.Season).ToArray();
         if(seasons.Length>1){
             var tabs=Row(Btn(L("الكل","All"),()=>{selected=null;Render();},selected==null));
@@ -124,7 +135,7 @@ internal sealed partial class Hub
             sectionRow.Children.Add(T(head+$"     {seen}/{count}",19,"#FFFFFF",true));body.Children.Add(sectionRow);
             foreach(var group in season.GroupBy(x=>x.Name.Slot).Take(limit))
             {
-                var first=group.First();var info=Info(first,meta);var progress=group.OrderByDescending(x=>View(x)?.Last).First();
+                var first=group.First();var info=Info(first,episodeList,useNumbers);var progress=group.OrderByDescending(x=>View(x)?.Last).First();
                 var v=View(progress);bool doneItem=group.Any(Done);
                 var box=new StackPanel();
                 var line=new DockPanel();box.Children.Add(line);
@@ -258,32 +269,4 @@ internal sealed partial class Hub
         foreach(var name in Picture.Presets.Prepend(""))row.Children.Add(Btn(name==""?L("من المشغل","From player"):name,()=>{w.Picture=name;w.PictureSettings=null;Save(a);},w.Picture==name));
     }
     static void Visit(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
-    void Candidates(Asset[] a)
-    {
-        body.Children.Clear();scroll.ScrollToTop();var w=For(a);
-        Row(Btn("‹  "+TitleOf(a),Render),Btn(L("بحث عن معلومات","Search by name"),()=>{if(Ask("Kitsu  /  TVmaze  /  TMDB",TitleOf(a)) is {Length:>0} title)Lookup(a,title,null);}));
-        Row(Btn(L("تحديث معلومات هذا العمل","Refresh title metadata"),()=>RefreshMetadata([a[0].Show])));
-        if(Description(w.Issue) is {Length:>0} issue)Say(issue,13,mint);
-        if(!db.Options.Online)Say(L("فعّل البحث عبر الإنترنت من إعدادات المجلدات.","Enable online metadata under folders."));
-        if(a[0].Kind=="movies" && Metadata.Token=="")Say(L("تتوفر أفلام أنمي عبر Kitsu. أضف رمز TMDB في الإعدادات للأفلام الأخرى.","Kitsu covers anime films. Add a TMDB token for other movies."));
-        if(w.Candidates.Count==0)Say(L("لا توجد اقتراحات محفوظة. ابحث بالعنوان الأصلي أو البديل.","No saved matches. Search using an original or alternative title."));
-        foreach(var c in w.Candidates)Row(Btn($"{c.Provider}   {c.Title}    {c.Year}   {c.Original}",()=>Lookup(a,"",c)));
-    }
-    async void Lookup(Asset[] a,string title,MatchOption? pick)
-    {
-        if(!db.Options.Online)return;
-        status.Text=L("جارٍ جلب المعلومات","Fetching metadata");
-        try
-        {
-            if(pick!=null)await Metadata.Assign(db,a[0].Show,pick,lifetime.Token);
-            else{
-                FetchIssue issue=FetchIssue.None;
-                var results=await Metadata.Search(MediaName.Display(title),a[0].Kind=="movies" || a[0].Kind=="anime"&&a[0].Name.Episode==0,lifetime.Token,a[0].Kind=="anime",value=>issue=value);
-                var w=db.For(a[0].Show);
-                w.Candidates=results;w.Checked=DateTime.UtcNow;w.Issue=results.Count>0?FetchIssue.Review:issue;
-                db.Put(a[0].Show,w);
-            }
-            Reload();if(pick==null && detail==a[0].Show)Candidates(a);
-        }catch(Exception e){if(!ending)Notify(Description(Metadata.Classify(e)),true);}
-    }
 }

@@ -56,6 +56,8 @@ public partial class VideoViewer : UserControl, IFullScreenStage
     public VideoViewer()
     {
         InitializeComponent();
+        Scrim.SizeChanged += PositionArrows;
+        Frame.SizeChanged += PositionArrows;
         _bar = new Reveal(Bar);
         _top = new Reveal(TopBar, rise: -10, shown: true);
         // The picture grows and shrinks as a picture of itself; the bar over it stays live (it fades in and out meanwhile).
@@ -182,6 +184,8 @@ public partial class VideoViewer : UserControl, IFullScreenStage
         ShowPosition();
         PrevButton.IsEnabled = Neighbor?.Invoke(item, -1) != null;
         NextButton.IsEnabled = Neighbor?.Invoke(item, +1) != null;
+        PreviousEdge.Visibility = PrevButton.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+        NextEdge.Visibility = NextButton.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         Dispatcher.BeginInvoke(() => Frame.Focus(), DispatcherPriority.Input);
         _fromCard = item.Thumbnail != null ? card : null; // no picture to grow from it: it opens in place
         _closing = false;
@@ -502,6 +506,14 @@ public partial class VideoViewer : UserControl, IFullScreenStage
 
     // ---- The floating bar: there while the mouse is on the picture; moved away, or still while it plays, it goes.
 
+    void PositionArrows(object sender, SizeChangedEventArgs e)
+    {
+        // Center each button in the space outside the picture. A full-width clip has no gutter.
+        double gutter = (Scrim.ActualWidth - Frame.ActualWidth) / 2;
+        double inset = gutter >= 50 ? (gutter - 50) / 2 : 12;
+        SideNavigation.Margin = new Thickness(inset, Frame.Margin.Top, inset, Frame.Margin.Bottom);
+    }
+
     void OnScrimMouseMove(object sender, MouseEventArgs e)
     {
         var at = e.GetPosition(this);
@@ -517,7 +529,7 @@ public partial class VideoViewer : UserControl, IFullScreenStage
     {
         Frame.Cursor = Cursors.Hand;
         Scrim.Cursor = null;
-        bool show = _item != null && (_full || Frame.IsMouseOver);
+        bool show = _item != null && (_full || Scrim.IsMouseOver);
         ShowBar(show);
         _lastWake = Environment.TickCount64;
         if (!show || !(_full || _playback?.Playing == true))
@@ -536,7 +548,7 @@ public partial class VideoViewer : UserControl, IFullScreenStage
             return;
         }
         _idle.Interval = StillAfter;
-        if (_menuOpen || Bar.IsMouseOver || _full && TopBar.IsMouseOver || _playback?.Held == true)
+        if (_menuOpen || Bar.IsMouseOver || SideNavigation.IsMouseOver || _full && TopBar.IsMouseOver || _playback?.Held == true)
             return; // it asks again after that time
         _idle.Stop();
         ShowBar(false);

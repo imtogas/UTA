@@ -60,7 +60,9 @@ internal sealed partial class Hub
         var folder=Path.GetDirectoryName(file.Path)!;
         bool safe=!db.Options.HideSpoilers||Done(file);
         tile.Background=Placeholder;
-        LoadImage(tile,[safe?Cached(Info(file,work.Data)?.Still):null,Cached(work.Data?.Backdrop),
+        var episodes=work.Data?.Episodes.Where(e=>e.Season>0&&e.Number>0).OrderBy(e=>e.Season).ThenBy(e=>e.Number).ToArray()??[];
+        bool useNumbers=UseProviderNumbers(episodes,title.Where(x=>x.Name.Season<0).Select(x=>x.Name.Episode).DefaultIfEmpty(1));
+        LoadImage(tile,[safe?Cached(Info(file,episodes,useNumbers)?.Still):null,Cached(work.Data?.Backdrop),
             Path.Combine(folder,"fanart.jpg"),Path.Combine(folder,"backdrop.jpg"),
             work.Poster,Cached(work.PosterUrl),Cached(work.Data?.Poster),Path.Combine(folder,"poster.jpg")],540,safe?file:null);
     }
