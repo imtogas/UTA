@@ -1,12 +1,12 @@
-# UTA 2.1.2 for Windows 11 x64
+# UTA 2.1.3 for Windows 11 x64
 
 ## Install or upgrade
 
-Download UTA-2.1.2-Setup.exe and verify its SHA-256 against SHA256SUMS.txt. This build is unsigned. If Setup requests the Microsoft Visual C++ x64 runtime, install it from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) and run Setup again.
+Download UTA-2.1.3-Setup.exe and verify its SHA-256 against SHA256SUMS.txt. This build is unsigned. If Setup requests the Microsoft Visual C++ x64 runtime, install it from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) and run Setup again.
 
 Upgrading from the private channel requires one manual installation. Save your replay, finish recording, and exit UTA and Capture from the system tray. Back up your profile and projects. Choose the existing installation folder. The installed profile remains in %LOCALAPPDATA%\UTA Release.
 
-For portable use, extract the entire UTA-2.1.2-Portable.zip to a writable folder. Launch UTA.exe. Keep the UserData folder when upgrading manually.
+For portable use, extract the entire UTA-2.1.3-Portable.zip to a writable folder. Launch UTA.exe. Keep the UserData folder when upgrading manually.
 
 ## Start using UTA
 

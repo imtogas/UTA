@@ -5,7 +5,7 @@
   #error "Define OutDir with the release output directory"
 #endif
 #ifndef UtaVersion
-  #define UtaVersion "2.1.2"
+  #define UtaVersion "2.1.3"
 #endif
 
 [Setup]

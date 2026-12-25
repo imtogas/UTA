@@ -1,6 +1,6 @@
-# UTA 2.1.2 · dependency review
+# UTA 2.1.3 · dependency review
 
-2.1.2 reads public releases without a GitHub token. The change adds no runtime packages. The open items below still apply. The official source asset includes the additional archives, which GitHub's automatic repository archives omit.
+2.1.3 reads public releases without a GitHub token. The change adds no runtime packages. The open items below still apply. The official source asset includes the additional archives, which GitHub's automatic repository archives omit.
 
 The optional New Genesis artwork was generated for this theme. UTA is an independent fan project, unaffiliated with One Piece or its rights holders. Character and artwork rights have not been cleared for redistribution.
 
