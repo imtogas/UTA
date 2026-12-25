@@ -6,7 +6,8 @@ namespace UTA.Player;
 internal sealed class VideoSurface:Forms.Panel
 {
     [DllImport("user32.dll")]static extern IntPtr SetCursor(IntPtr cursor);
-    public Action<bool>? BrowseRequested {get;set;}
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<bool>? BrowseRequested {get;set;}
     bool cursorHidden;
     public void HidePointer(bool hide)
     {

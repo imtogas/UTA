@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using UTA.Engine.Share;
+using UTA.Ui;
 
 namespace UTA.Player;
 
@@ -55,11 +56,17 @@ public partial class PlayerWindow
         }
         if(!sheet.Partial)syncCache=(video.Path,track,sheet);
         hint.Text=L("اضغط على الجملة عند سماع بدايتها لضبط التوقيت وحفظه لهذا الفيديو.","Click a line as you hear it to align and save it for this video.");
-        var search=new TextBox{Margin=new(0,4,0,6),Padding=new(8),ToolTip=L("بحث في السطور","Search lines")};
+        var searchBox=new Grid{Margin=new(0,4,0,6)};
+        var search=new TextBox{Padding=new(32,8,10,8),ToolTip=L("بحث في السطور","Search lines")};
+        var searchIcon=new PhIcon{Kind="magnifying-glass",Size=15,Foreground=Brush("#ADB2BD"),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Margin=new(10,0,10,0),IsHitTestVisible=false};
+        var placeholder=new TextBlock{Text=L("ابحث في سطور الترجمة…","Search subtitle lines…"),Foreground=Brush("#8C93A0"),Margin=new(34,0,12,0),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};
+        searchBox.Children.Add(search);
+        searchBox.Children.Add(searchIcon);
+        searchBox.Children.Add(placeholder);
         var count=Label("");
         if(track.Label.Contains("Signs and Songs",StringComparison.OrdinalIgnoreCase))
             hint.Text+=L(" هذا مسار اللافتات والأغاني. للحوار اختر Full Subs."," Signs and Songs is a limited track. Choose Full Subs for dialogue.");
-        SettingsTarget.Children.Add(search);
+        SettingsTarget.Children.Add(searchBox);
         var now=Label("",true);
         var list=new ListBox{Height=Math.Clamp(Scroll.ActualHeight-440,140,650),Background=Brush("#15171B"),
             BorderThickness=new(0),HorizontalContentAlignment=HorizontalAlignment.Stretch};
@@ -78,7 +85,7 @@ public partial class PlayerWindow
         text.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);
         template.AppendChild(stamp);
         if(sheet.Bitmap){
-            search.Visibility=Visibility.Collapsed;
+            searchBox.Visibility=Visibility.Collapsed;
             var image=new FrameworkElementFactory(typeof(Image));
             image.SetBinding(Image.SourceProperty,new System.Windows.Data.Binding("Cue.Image"));
             image.SetValue(Image.StretchProperty,Stretch.Uniform);
@@ -104,6 +111,7 @@ public partial class PlayerWindow
         };
         int percent=0;
         void Filter(){
+            placeholder.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
             var q=search.Text.Trim();
             list.ItemsSource=q==""?lines:lines.Where(r=>r.Cue.Text.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray();
             if(q==""&&follow)list.ScrollIntoView(Nearest());

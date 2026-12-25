@@ -56,7 +56,7 @@ internal sealed partial class Hub
                 sort.Items.Add(ActionItem(k==""?L("افتراضي","Default"):Label(k),()=>order=k,k==order));
             sort.IsOpen=true;
         }));
-        if(page!="favorites" && (list.Count>0 || filtered || search.Text!=""))actions.Children.Add(Btn(L("＋  إضافة مجلد","＋  Add folder"),()=>FolderMenu(page),true));
+        if(page!="favorites" && (list.Count>0 || filtered || search.Text!=""))actions.Children.Add(OutlinedAction("plus",L("إضافة مجلد","Add folder"),()=>FolderMenu(page)));
         if(filtered||search.Text!="")
             Row(Btn("×   "+L("مسح الفلاتر","Clear filters"),ClearAndRender),
                 T(string.Join("    ·    ",new[]{genre,year,resolution,Label(state),rootFilter}.Where(x=>x!="")),14,mint));

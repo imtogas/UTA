@@ -21,6 +21,7 @@ internal sealed partial class Hub
             FontFamily=Owner.FontFamily,FlowDirection=body.FlowDirection,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         foreach(var type in new[]{typeof(Button),typeof(TextBox),typeof(ComboBox)})
             if(Owner.TryFindResource(type) is Style style)win.Resources[type]=style;
+        if(Owner.TryFindResource("PreferenceSwitch") is Style toggleStyle)win.Resources["PreferenceSwitch"]=toggleStyle;
         var frame=new DockPanel{Margin=new(20)};
         win.Content=frame;
         void DockAt(UIElement el,Dock where=Dock.Top){DockPanel.SetDock(el,where);frame.Children.Add(el);}
@@ -40,7 +41,8 @@ internal sealed partial class Hub
         }
         Field(L("المجموعة","Group"),season);Field(L("النمط","Format"),format);
         Field(L("البداية","Start at"),first);Field(L("الموسم","Season"),number);
-        var manual=new CheckBox{Content=L("تحديد متعدد بترتيب النقر","Multi-select · click order"),Foreground=B("#FFFFFF"),Margin=new(10,12,8,8),VerticalAlignment=VerticalAlignment.Bottom};
+        var manual=new CheckBox{Content=L("تحديد متعدد بترتيب النقر","Multi-select · click order"),Margin=new(6,8,6,4),VerticalAlignment=VerticalAlignment.Bottom};
+        if(win.TryFindResource("PreferenceSwitch") is Style switchStyle)manual.Style=switchStyle;
         bar.Children.Add(manual);
         List<Asset[]> picks=[];
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
@@ -91,7 +93,12 @@ internal sealed partial class Hub
                         row.Children.Add(T(Path.GetFileName(path),13,muted));
                         if(names.TryGetValue(path,out var m))
                             row.Children.Add(T((picking?$"#{m.Number}   ":"")+"→  "+Path.GetFileName(m.To),15,mint,true));
-                        else row.Children.Add(T(L("اضغط للاختيار","Click to select"),13,muted));
+                        else
+                        {
+                            var selectHint=T(L("اضغط للاختيار","Click to select"),13,muted);
+                            selectHint.FlowDirection=body.FlowDirection;
+                            row.Children.Add(selectHint);
+                        }
                         row.ToolTip=Path.GetDirectoryName(path);
                     }
                     list.Items.Add(Tile(row));

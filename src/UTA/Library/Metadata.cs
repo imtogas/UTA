@@ -271,22 +271,51 @@ internal static class Metadata
             }
         });
     }
+    // Compare and write in one transaction, never holding the database during HTTP.
+    // A refresh belongs to its original pin. Explicit user actions have no precondition.
+    internal static bool UpdateIfCurrent(Catalog db,string key,MatchOption? expected,Action<Work> update)
+    {
+        bool applied=false;
+        db.Batch(()=>{
+            var w=db.For(key);
+            if(expected!=null && (w.Pinned?.Provider!=expected.Provider || w.Pinned.Id!=expected.Id))return;
+            update(w);
+            db.Put(key,w);
+            applied=true;
+        });
+        return applied;
+    }
+    public static void Unpin(Catalog db,string key)=>UpdateIfCurrent(db,key,null,w=>{
+        w.Pinned=null;
+        w.Data=null;
+        w.Candidates=[];
+        w.PosterUrl="";
+        w.PosterOnly=false;
+        w.RefreshRequested=true;
+        w.Checked=default;
+        w.Failures=0;
+        w.RetryAt=default;
+        w.Issue=FetchIssue.None;
+    });
     internal static async Task Match(Catalog db,string key,MatchOption option,CancellationToken ct)
     {
         await work.WaitAsync(ct);
         try{await Assign(db,key,option,ct);}
         finally{work.Release();}
     }
-    public static async Task Assign(Catalog db,string key,MatchOption option,CancellationToken ct)
+    public static Task Assign(Catalog db,string key,MatchOption option,CancellationToken ct)=>
+        ApplyResponse(db,key,option,Get(option,ct),ct,refresh:false);
+
+    internal static async Task ApplyResponse(Catalog db,string key,MatchOption option,Task<Meta> response,CancellationToken ct,bool refresh)
     {
-        var meta=await Get(option,ct);
+        var meta=await response;
         ct.ThrowIfCancellationRequested();
-        var w=db.For(key);
-        w.Pinned=option;w.Data=meta;w.Candidates=[];
-        db.Put(key,w);
-        await Artwork(db,key,meta,ct);
+        if(!UpdateIfCurrent(db,key,refresh?option:null,w=>{
+            w.Pinned=option;w.Data=meta;w.Candidates=[];
+        }))return;
+        await Artwork(db,key,meta,ct,option);
     }
-    static async Task Artwork(Catalog db,string key,Meta meta,CancellationToken ct)
+    static async Task Artwork(Catalog db,string key,Meta meta,CancellationToken ct,MatchOption? expected)
     {
         var issue=meta.Poster==""?FetchIssue.ArtworkMissing:FetchIssue.None;
         if(meta.Poster!="")
@@ -296,9 +325,9 @@ internal static class Metadata
         }
         try{if(meta.Backdrop!="")await Art(db,meta.Backdrop,ct);}
         catch(Exception)when(!ct.IsCancellationRequested){}
-        var w=db.For(key);
-        if(w.Data?.Poster!=meta.Poster)return;
-        SetStatus(w,issue);db.Put(key,w);
+        UpdateIfCurrent(db,key,expected,w=>{
+            if(w.Data?.Poster==meta.Poster)SetStatus(w,issue);
+        });
     }
     public static bool Eligible(Asset a)=>a.Kind is not ("subs" or "local" or "unmatched") && a.Name.Part!="Extra";
     public static async Task<bool> Next(Catalog db,CancellationToken ct)
@@ -323,12 +352,10 @@ internal static class Metadata
                 if(saved.PosterOnly && saved.PosterUrl!="")
                 {
                     var art=await Art(db,saved.PosterUrl,ct);
-                    var fresh=db.For(asset.Show);
-                    if(fresh.PosterUrl==saved.PosterUrl)
-                    {
-                        SetStatus(fresh,art==""?FetchIssue.ArtworkUnavailable:FetchIssue.None);
-                        db.Put(asset.Show,fresh);
-                    }
+                    UpdateIfCurrent(db,asset.Show,saved.Pinned,fresh=>{
+                        if(fresh.PosterUrl==saved.PosterUrl)
+                            SetStatus(fresh,art==""?FetchIssue.ArtworkUnavailable:FetchIssue.None);
+                    });
                 }
                 else if(saved.PosterOnly && saved.Data is {} cached && (cached.Poster!="" || saved.Pinned!=null))
                 {
@@ -349,20 +376,18 @@ internal static class Metadata
                         }
                     }
                     var problem=found?FetchIssue.None:url==""?FetchIssue.ArtworkMissing:FetchIssue.ArtworkUnavailable;
-                    var latest=db.For(asset.Show);
-                    if(latest.PosterOnly && latest.Pinned?.Id==saved.Pinned?.Id && latest.Pinned?.Provider==saved.Pinned?.Provider && latest.Data is {} data)
-                    {
+                    UpdateIfCurrent(db,asset.Show,saved.Pinned,latest=>{
+                        if(!latest.PosterOnly || latest.Pinned?.Id!=saved.Pinned?.Id || latest.Data is not {} data)return;
                         if(problem==FetchIssue.None)latest.Data=data with{Poster=url};
                         SetStatus(latest,problem);
-                        db.Put(asset.Show,latest);
-                    }
+                    });
                 }
-                else if(saved.Issue==FetchIssue.ArtworkUnavailable && saved.Data is {} meta)await Artwork(db,asset.Show,meta,ct);
-                else if(saved.Pinned!=null)await Assign(db,asset.Show,saved.Pinned,ct);
+                else if(saved.Issue==FetchIssue.ArtworkUnavailable && saved.Data is {} meta)await Artwork(db,asset.Show,meta,ct,saved.Pinned);
+                else if(saved.Pinned!=null)await ApplyResponse(db,asset.Show,saved.Pinned,Get(saved.Pinned,ct),ct,refresh:true);
                 else await Identify(db,asset,title,ct);
             }
             catch(Exception ex)when(!ct.IsCancellationRequested){
-                var w=db.For(asset.Show);SetStatus(w,Classify(ex));db.Put(asset.Show,w);
+                UpdateIfCurrent(db,asset.Show,saved.Pinned,w=>SetStatus(w,Classify(ex)));
             }
             return true;
         }

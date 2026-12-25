@@ -90,6 +90,7 @@ internal sealed partial class Hub
         finally{button.IsEnabled=true;}
     }
 
+    internal void OpenSettingsGroup(int group){settingsGroup=group;Open("sources");}
     void MetadataControls()
     {
         metadataSectionState=T("",14,mint);
@@ -103,8 +104,8 @@ internal sealed partial class Hub
         body.Children.Add(online);
         Say(L("يرسل البحث عنوان العمل إلى Kitsu أو TVmaze أو TMDB. تحفظ البيانات والصور محليًا.","Lookup sends titles to Kitsu, TVmaze or TMDB. Results and artwork are cached on this device."));
         Button missing=null!;
-        missing=Btn(L("جلب الأغلفة الناقصة فقط","Fetch missing posters"),()=>RefreshPosters(missing),true);
-        Row(missing,Btn(L("تحديث معلومات المكتبة بالكامل","Refresh all metadata"),()=>RefreshMetadata(shows.Values.Where(a=>a.Any(Metadata.Eligible)).Select(a=>a[0].Show))));
+        missing=OutlinedAction("image",L("جلب الأغلفة الناقصة فقط","Fetch missing posters"),()=>RefreshPosters(missing));
+        Row(missing,IconAction("arrows-clockwise",L("تحديث معلومات المكتبة بالكامل","Refresh all metadata"),()=>RefreshMetadata(shows.Values.Where(a=>a.Any(Metadata.Eligible)).Select(a=>a[0].Show))));
         Say("TMDB",18,"#FFFFFF");
         Say(L("الرمز اختياري. افتح إعدادات API في حساب TMDB، اطلب وصول API وانسخ API Read Access Token. يعمل Kitsu وTVmaze دون رمز.",
             "Optional. Open API settings in your TMDB account, request API access, then copy the API Read Access Token. Kitsu and TVmaze work without a token."));

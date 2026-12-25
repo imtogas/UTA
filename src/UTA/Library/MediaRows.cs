@@ -63,12 +63,23 @@ internal sealed partial class Hub
         line.Children.Add(new Border{Background=B(mint),CornerRadius=new(2)});
         return new Border{Child=line,Margin=new(8,6,12,3)};
     }
-    static Button IconAction(string kind,string text,Action action,bool accent=false)
+    static Button IconAction(string kind,string text,Action action,bool accent=false,bool mirrors=false)
     {
         var content=new StackPanel{Orientation=Orientation.Horizontal};
-        content.Children.Add(new PhIcon{Kind=kind,Size=18,VerticalAlignment=VerticalAlignment.Center});
+        content.Children.Add(new PhIcon{Kind=kind,Size=18,Mirrors=mirrors,VerticalAlignment=VerticalAlignment.Center});
         content.Children.Add(new TextBlock{Text=text,Margin=new(9,0,0,0),FontWeight=FontWeights.SemiBold});
         return Btn(content,action,accent);
+    }
+    static Button OutlinedAction(string kind,string text,Action action,string? tooltip=null)
+    {
+        var button=IconAction(kind,text,action);
+        button.Background=B("#193331");
+        button.BorderBrush=B(mint);
+        button.BorderThickness=new(1);
+        button.Padding=new(13,7,13,7);
+        if(button.Content is StackPanel content && content.Children[0] is PhIcon icon)icon.Foreground=B(mint);
+        if(tooltip!=null)button.ToolTip=tooltip;
+        return button;
     }
     Button PlayRing(Action run)
     {

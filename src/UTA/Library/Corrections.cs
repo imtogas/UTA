@@ -2,6 +2,7 @@ using System.Windows.Controls;
 namespace UTA.Library;
 internal sealed partial class Hub
 {
+    internal StackPanel FixBody => body;
     void Correct(Asset[] files,Func<Revision,Revision> change,string next)
     {
         foreach(var f in files)db.Put(f.Path,change(db.Get<Revision>(f.Path)??new()));
@@ -27,10 +28,15 @@ internal sealed partial class Hub
         });
         Reload();
     }
-    void Fix(Asset[] a)
+    internal void Fix(Asset[] a)
     {
         body.Children.Clear();scroll.ScrollToTop();
-        Row(Btn("‹  "+TitleOf(a),Render),Btn(L("بحث عن معلومات","Search Metadata"),()=>Candidates(a),true),Btn(L("تحديث المعلومات","Refresh metadata"),()=>RefreshMetadata([a[0].Show])),Btn(L("تعديل الاسم والغلاف","Title & poster"),()=>Edit(a)));
+        Row(Btn("‹  "+TitleOf(a),Render));
+        Say(L("مطابقة المعلومات","Match metadata"),17,mint);
+        var searchMeta=OutlinedAction("magnifying-glass",L("بحث عن معلومات","Search Metadata"),()=>Candidates(a),L("فتح نافذة البحث عن معلومات العمل","Open manual metadata search"));
+        Row(searchMeta,
+            IconAction("arrows-clockwise",L("تحديث المعلومات","Refresh metadata"),()=>RefreshMetadata([a[0].Show])),
+            IconAction("pencil-simple",L("تعديل الاسم والغلاف","Title & poster"),()=>Edit(a)));
         Say(L("تغيير التصنيف","Change media type"),17,mint);
         var types=Row();
         foreach(var k in new[]{"auto","anime","movies","series","local","unmatched"})

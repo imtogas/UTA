@@ -40,7 +40,7 @@ internal sealed partial class Hub
         var o=db.Options;
         void Change(bool watch=false){db.Put("main",o);if(watch)index.Watch(true);Reload();}
         Say(L("إدارة مكتبة الوسائط الشخصية دون نقل ملفاتك.","Manage your personal media library."));
-        Row(T(L("مجلداتك","Your folders"),18,"#F2F3F5",true),Btn(L("＋  إضافة مجلد","＋  Add folder"),()=>FolderMenu(),true));
+        Row(T(L("مجلداتك","Your folders"),18,"#F2F3F5",true),OutlinedAction("plus",L("إضافة مجلد","Add folder"),()=>FolderMenu()));
         foreach(var r in o.Roots.Where(r=>r.Kind!="subs"))Folder(r);
         Say(L("مجلدات الترجمة","Subtitle folders"),18,"#F2F3F5");
         foreach(var r in o.Roots.Where(r=>r.Kind=="subs"))Folder(r);

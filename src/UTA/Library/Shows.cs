@@ -83,11 +83,12 @@ internal sealed partial class Hub
         var values=gaps.ToArray();
         return values.Length==0?"":values.Length+"   "+string.Join("  ",values.Take(18))+(values.Length>18?" …":"");
     }
+    internal void OpenDetails(Asset[] a){body.Children.Clear();Details(a);}
     void Details(Asset[] a)
     {
         var w=For(a);var meta=w.Data;
         var edit=IconAction("pencil-simple",L("تعديل العمل","Edit title"),()=>Edit(a));edit.Background=Brushes.Transparent;
-        Row(IconAction("arrow-left",Label(page),Back),edit);
+        Row(IconAction("arrow-left",Label(page),Back,mirrors:true),edit);
         Hero(a);
         if(meta?.Next(DateOnly.FromDateTime(DateTime.Now)) is {AirDate:{} date} upcoming)
             Say(L("موعد العرض المعلن","Scheduled release")+$"   ·   S{upcoming.Season:00}E{upcoming.Number:00}   ·   {date:yyyy-MM-dd}",15,mint);

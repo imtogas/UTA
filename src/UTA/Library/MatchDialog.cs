@@ -32,7 +32,31 @@ internal sealed partial class Hub
             return line;
         }
         Top(NameLine(TitleOf(a),22,"#FFFFFF",true));
-        if(current.Pinned is {} pin)Top(T($"{pin.Provider}  ·  {pin.Title}  ({pin.Year})",14,mint));
+        CancellationTokenSource? pending=null;
+        bool saving=false;
+        if(current.Pinned is {} pin)
+        {
+            var pinnedRow=new DockPanel{Margin=new(0,2,0,4)};
+            var unpin=Btn(L("فك التثبيت","Clear match"),()=>{
+                if(saving)return;
+                pending?.Cancel();
+                Metadata.Unpin(db,key);
+                if(db.Options.Online)index.Fetch();
+                if(win.IsVisible)
+                    try{win.DialogResult=true;}catch(InvalidOperationException){win.Close();}
+            });
+            unpin.Background=Brushes.Transparent;
+            unpin.BorderBrush=B("#46515F");
+            unpin.BorderThickness=new(1);
+            unpin.Padding=new(10,5,10,5);
+            unpin.ToolTip=L("إلغاء المطابقة اليدوية والرجوع للبحث التلقائي","Remove manual match and return to automatic matching");
+            DockPanel.SetDock(unpin,Dock.Right);
+            pinnedRow.Children.Add(unpin);
+            var pinLabel=T($"{pin.Provider}  ·  {pin.Title}  ({pin.Year})",14,mint);
+            pinLabel.VerticalAlignment=VerticalAlignment.Center;
+            pinnedRow.Children.Add(pinLabel);
+            Top(pinnedRow);
+        }
         Top(T(L("يرسل البحث العنوان للمصدر المختار. يُحفظ اختيارك بعد إعادة الفحص.","Search sends the title to the selected source. Your match stays linked after rescans."),13,muted));
         var bar=new DockPanel{Margin=new(0,10,0,6)};
         Top(bar);
@@ -48,8 +72,6 @@ internal sealed partial class Hub
         var rows=new StackPanel();
         var scrollResults=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         frame.Children.Add(scrollResults);
-        CancellationTokenSource? pending=null;
-        bool saving=false;
         search.Click+=(_,_)=>Find();
         win.Closing+=(_,e)=>{if(saving&&!ending&&win.DialogResult!=true)e.Cancel=true;};
         win.Closed+=(_,_)=>pending?.Cancel();

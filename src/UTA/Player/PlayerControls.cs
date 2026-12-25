@@ -34,7 +34,7 @@ public partial class PlayerWindow
         Last();
         Button Btn(Panel parent,string glyph,string title,Action action,string? label=null,bool primary=false)
         {
-            var icon=new PhIcon{Kind=glyph,Size=primary?23:19,VerticalAlignment=VerticalAlignment.Center};
+            var icon=new PhIcon{Kind=glyph,Size=primary?23:19,Mirrors=glyph is "arrow-left" or "arrow-right",VerticalAlignment=VerticalAlignment.Center};
             var btn = new Button{ToolTip=title,Content=icon,Style=(Style)FindResource(primary?"Primary":"Bare"),Focusable=false};
             System.Windows.Automation.AutomationProperties.SetName(btn,title);
             if(label!=null)

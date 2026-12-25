@@ -83,7 +83,7 @@ internal sealed partial class Hub
         var menu=PopupMenu();
         void Add(string label,string icon,Action action)
         {
-            var item=new MenuItem{Header=label,MinHeight=36,Icon=new PhIcon{Kind=icon,Size=18,Foreground=B(icon=="play"?mint:"#DCE6F0")}};
+            var item=new MenuItem{Header=label,MinHeight=36,Icon=new PhIcon{Kind=icon,Size=18,Mirrors=icon is "arrow-left" or "arrow-right",Foreground=B(icon=="play"?mint:"#DCE6F0")}};
             item.Click+=(_,_)=>{try{action();}catch(Exception ex){Notify(ex.Message,true);}};
             menu.Items.Add(item);
         }

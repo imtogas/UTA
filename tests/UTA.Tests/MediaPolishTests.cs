@@ -89,6 +89,67 @@ public static class MediaPolishTests
         Assert.True(reopened.For(key) is {Favorite:true,Pinned:{Provider:"Kitsu",Id:8133,Count:25}},"Keep selected ID on refresh");
     }
 
+    [Test]
+    public static void Late_metadata_response_cannot_restore_a_cleared_or_replaced_match()
+    {
+        using var db=new Catalog(Path.Combine(Path.GetTempPath(),"late-match"));
+        var key=Episode(1).Show;
+        var old=new MatchOption("Kitsu",123,"Example","2020","");
+        var meta=new Meta("Example","","Story","2020","","","",24,1,12,"","","",[],[]);
+        foreach(var replacement in new MatchOption?[]{null,old with{Id=124},old with{Provider="TVmaze"},old})
+        {
+            db.Put(key,new Work{Pinned=old,Favorite=true});
+            var response=new TaskCompletionSource<Meta>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var refresh=Metadata.ApplyResponse(db,key,old,response.Task,default,refresh:true);
+            if(replacement!=old){
+                Metadata.Unpin(db,key);
+                if(replacement!=null)db.Put(key,new Work{Pinned=replacement,Favorite=true});
+            }
+            response.SetResult(meta);
+            refresh.GetAwaiter().GetResult();
+            var after=db.For(key);
+            Assert.Equal(replacement,after.Pinned);
+            Assert.True(after.Favorite && (after.Data!=null)==(replacement==old),"Only the original current pin can refresh");
+            if(replacement==null)Assert.True(after.RefreshRequested,"Keep automatic lookup queued");
+        }
+    }
+
+    [Test]
+    public static void Unpin_clears_pinned_match_and_preserves_user_preferences()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"unpin-match");
+        var key=Episode(1).Show;
+        using(var db=new Catalog(root))
+        {
+            var meta=new Meta("Fetched","Original","Summary","2014","Action","","Finished",24,1,25,"https://kitsu.app/anime/8133","poster.jpg","backdrop.jpg",["alt.jpg"],[]);
+            db.Put(key,new Work
+            {
+                Pinned=new("Kitsu",8133,"Haikyuu!!","2014",""){Count=25},
+                Data=meta,
+                Candidates=[new("Kitsu",8133,"Haikyuu!!","2014","")],
+                PosterUrl="alt.jpg",
+                Favorite=true,
+                Later=true,
+                Title="Custom",
+                Poster="custom.jpg",
+                Aliases=["Alt"],
+                Links=new(){["ep1.mkv"]="ep1.ass"},
+                Audio="jpn",
+                Sub="ara",
+                Intro=90,
+                Ending=85,
+                Offset=new(){[2]=12},
+                Picture="Anime4K",
+            });
+            Metadata.Unpin(db,key);
+        }
+        using var reopened=new Catalog(root);
+        var after=reopened.For(key);
+        Assert.True(after.Pinned==null&&after.Data==null&&after.Candidates.Count==0&&after.PosterUrl==""&&after.RefreshRequested,"Cleared pinned match and queued refresh");
+        Assert.True(after.Favorite&&after.Later&&after.Title=="Custom"&&after.Poster=="custom.jpg"&&after.Aliases.SequenceEqual(["Alt"])&&after.Links.GetValueOrDefault("ep1.mkv")=="ep1.ass","Preserved user preferences");
+        Assert.True(after.Audio=="jpn"&&after.Sub=="ara"&&after.Intro==90&&after.Ending==85&&after.Offset.GetValueOrDefault(2)==12&&after.Picture=="Anime4K","Preserved playback settings");
+    }
+
     static Asset Episode(int number,string part="")=>new($"test-{number}.mkv","","anime",1,1,default,
         new MediaName("Example",2026,1,number,number,part,"","",""));
 
