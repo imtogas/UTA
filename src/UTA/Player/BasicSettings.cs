@@ -78,16 +78,13 @@ public partial class PlayerWindow
                 prefs.Languages=val;engine?.Set("slang",prefs.SubtitleLanguage());
             });
             Flag(L("العربية أولًا","Arabic first"),prefs.ArabicFirst,val=>{prefs.ArabicFirst=val;engine?.Set("slang",prefs.SubtitleLanguage());});
-            Range(L("حجم الترجمة","Subtitle size"),.5,3,.05,prefs.SubtitleScale??1,val=>{
-                prefs.SubtitleScale=val;engine?.Set("sub-scale",Mpv.F(val));
-            });
+            SubtitleSizeControl();
             Range(L("تأخير الترجمة (ث)","Subtitle delay (s)"),-30,30,.1,state?.SubDelay??prefs.SubtitleDelay,val=>{
                 if(state?.Path is {Length:>0})engine?.TrackOption("sub-delay",Mpv.F(val));
                 else prefs.SubtitleDelay=val;
             });
-            Range(L("موضع الترجمة","Subtitle position"),0,100,1,prefs.SubtitlePosition??100,val=>{
-                prefs.SubtitlePosition=val;engine?.Set("sub-pos",Mpv.F(val));
-            });
+            SubtitlePositionControl();
+            AssOverrideControl();
             Row(L("تفاصيل الترجمات والمسارات","Subtitle & track details"),()=>Switch("tracks"));
         }
         if(pane=="basic-playback")
@@ -130,8 +127,16 @@ public partial class PlayerWindow
         engine?.Set("audio-device","auto");
         engine?.Set("slang",prefs.SubtitleLanguage());
         engine?.Set("speed","1");
+        subtitleSize.Request(1,Environment.TickCount64);
         engine?.Set("sub-scale","1");
         engine?.Set("sub-pos","100");
+        engine?.Set("sub-ass-override","scale");
+        engine?.Set("sub-bold","no");
+        engine?.Set("sub-font","sans-serif");
+        engine?.Set("sub-color","#FFFFFFFF");
+        engine?.Set("sub-border-style","outline-and-shadow");
+        engine?.Set("sub-outline-size","1.65");
+        engine?.Set("sub-back-color","#AF000000");
         ApplyPlayback();ApplyPicture();DrawPane();
     }
 }

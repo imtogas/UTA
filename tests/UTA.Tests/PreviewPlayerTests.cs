@@ -129,7 +129,8 @@ public static class PreviewPlayerTests
             Assert.Near(2.0, watch.Elapsed.TotalSeconds, 0.15, "in real time");
             Assert.Near(4.0, last, 0.001, "the playhead reached the end of the cut");
             Assert.True(player.Shown >= 110, $"pictures shown: {player.Shown} of 120 (skipped {player.Skipped})");
-            Assert.Equal((640, 360), (player.Picture.PixelWidth, player.Picture.PixelHeight), "picture size");
+            Assert.True(player.Picture != null, "picture created");
+            Assert.Equal((640, 360), (player.Picture!.PixelWidth, player.Picture.PixelHeight), "picture size");
             // With every buffer full, the reading thread waits for a picture to be shown (or a little sound to be heard)
             // instead of looking again every 2 ms: about 1000 looks in 2 s before, a few hundred at most now.
             Assert.True(player.Waits < 300, $"the reading thread rests: {player.Waits} waits in 2 s");

@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 namespace UTA.Library;
 internal sealed partial class Hub
 {
@@ -48,27 +50,57 @@ internal sealed partial class Hub
         Row(merge,Btn(L("دمج","Merge"),()=>{
             if(merge.SelectedItem is ComboBoxItem{Tag:Asset[] t} && Confirm(TitleOf(a)+"  →  "+TitleOf(t)+" ?"))MergeInto(a,t);
         }));
-        Row(Btn(L("إعادة فحص المجلد","Rescan folder"),()=>{foreach(var root in a.Select(x=>x.Root).Distinct(StringComparer.OrdinalIgnoreCase))index.Rescan(root);status.Text=L("في الانتظار","Queued");}),
-            Btn(L("إزالة من المكتبة","Remove from library"),()=>{
-                if(Confirm(L("إخفاء العمل دون حذف ملفاته؟","Hide this title and keep its files?")))Correct(a,r=>r with{Hidden=true},"");
-            }));
+        Say(L("إدارة العمل","Title actions"),17,mint);
+        var removeTitle=IconAction("eye-slash",L("إزالة من المكتبة","Remove from library"),()=>{
+            if(Confirm(L("إخفاء العمل دون حذف ملفاته؟","Hide this title and keep its files?")))Correct(a,r=>r with{Hidden=true},"");
+        });
+        removeTitle.Foreground=B("#F3A7AD");
+        removeTitle.BorderBrush=B("#46515F");
+        removeTitle.BorderThickness=new(1);
+        removeTitle.Background=Brushes.Transparent;
+        Row(IconAction("arrows-clockwise",L("إعادة فحص المجلد","Rescan folder"),()=>{foreach(var root in a.Select(x=>x.Root).Distinct(StringComparer.OrdinalIgnoreCase))index.Rescan(root);status.Text=L("في الانتظار","Queued");}),
+            removeTitle);
         Say(L("تعديل ملفات العمل","Correct individual files"),17,mint);
         foreach(var f in a){
-            Say(Path.GetFileName(f.Path));
             void Set(bool season)
             {
                 if(int.TryParse(Ask(season?L("رقم الموسم","Season"):L("رقم الحلقة","Episode"),(season?f.Name.Season:f.Name.Episode).ToString()),out int n)&& n>=(season?-1:0)&&n<=99999)
                     Correct([f],r=>season?r with{Season=n}:r with{Episode=n,Part=""},f.Show);
             }
-            Row(Btn(L("الموسم","Season"),()=>Set(true)),Btn(L("الحلقة","Episode"),()=>Set(false)),
-                Btn(f.Name.Part=="Extra"?L("استعادة","Restore"):Label("extras"),()=>Correct([f],r=>r with{Part=f.Name.Part=="Extra"?"":"Extra"},f.Show)),
-                Btn(L("فصل","Split"),()=>{
-                    if(Ask(L("عنوان مستقل","New title"),f.Name.Title) is not {Length:>0} title)return;
-                    var key="manual|"+Guid.NewGuid().ToString("N");
-                    var settings=db.For(f.Show);settings.Title=title;settings.Data=null;settings.Pinned=null;settings.Checked=default;settings.Poster="";
-                    db.Put(key,settings);
-                    Correct([f],r=>r with{Target=key,Title=title},key);
-                }));
+            Button Small(string label,Action run)
+            {
+                var b=Btn(label,run);
+                b.Padding=new(10,6,10,6);
+                b.Margin=new(3,2,3,2);
+                b.FontSize=13;
+                return b;
+            }
+            var fileActions=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
+            fileActions.Children.Add(Small(L("الموسم","Season"),()=>Set(true)));
+            fileActions.Children.Add(Small(L("الحلقة","Episode"),()=>Set(false)));
+            fileActions.Children.Add(Small(f.Name.Part=="Extra"?L("استعادة","Restore"):Label("extras"),()=>Correct([f],r=>r with{Part=f.Name.Part=="Extra"?"":"Extra"},f.Show)));
+            fileActions.Children.Add(Small(L("فصل","Split"),()=>{
+                if(Ask(L("عنوان مستقل","New title"),f.Name.Title) is not {Length:>0} title)return;
+                var key="manual|"+Guid.NewGuid().ToString("N");
+                var settings=db.For(f.Show);settings.Title=title;settings.Data=null;settings.Pinned=null;settings.Checked=default;settings.Poster="";
+                db.Put(key,settings);
+                Correct([f],r=>r with{Target=key,Title=title},key);
+            }));
+            var line=new DockPanel();
+            DockPanel.SetDock(fileActions,Dock.Right);
+            line.Children.Add(fileActions);
+            var fileName=new TextBlock{
+                Text=Path.GetFileName(f.Path),
+                FontSize=14,
+                Foreground=B("#E4E9F1"),
+                FlowDirection=FlowDirection.LeftToRight,
+                TextTrimming=TextTrimming.CharacterEllipsis,
+                VerticalAlignment=VerticalAlignment.Center,
+                Margin=new(4,2,12,2),
+                ToolTip=f.Path
+            };
+            line.Children.Add(fileName);
+            body.Children.Add(MediaRow(line));
         }
     }
 }

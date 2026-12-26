@@ -45,7 +45,7 @@ public partial class PlayerWindow
                 BorderBrush=Brush("#3FFFFFFF"),BorderThickness=new(1)};
             var footer=new StackPanel{Children={Alerts,Transport}};
             var panel=new Border{Child=Side,CornerRadius=new(16),Padding=new(3),
-                Background=Brush("#F3181A1E"),BorderBrush=Brush("#403F474C"),BorderThickness=new(1)};
+                Background=Brush("#181A1E"),BorderBrush=Brush("#303238"),BorderThickness=new(1)};
             Side.Background=Brushes.Transparent;Side.BorderThickness=new(0);
             FileTitle.FontSize=17;FileTitle.FontWeight=FontWeights.SemiBold;FileTitle.Foreground=Brushes.White;
             upper=Layer(header);lower=Layer(footer);drawer=Layer(panel);
@@ -108,7 +108,7 @@ public partial class PlayerWindow
 
     string NowPlaying(string? path)
     {
-        if(string.IsNullOrWhiteSpace(path))return "Player";
+        if(string.IsNullOrWhiteSpace(path))return L("المشغّل","Player");
         if(!floating)return Path.GetFileName(path);
         if(currentPlan is {} plan && plan.Files.TryGetValue(path,out var file))
         {

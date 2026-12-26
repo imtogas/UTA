@@ -21,7 +21,9 @@ internal sealed partial class Hub:UserControl
     readonly StackPanel settingsRail=new(){Width=192,Margin=new(7)};
     readonly ScrollViewer settingsNav=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
     readonly ScrollViewer scroll=new(){HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-    readonly TextBox search=new(){Width=220,Height=36,Foreground=B("#FFFFFF"),Background=B(panel),Padding=new(10,5,10,5)};
+    readonly TextBox search=new(){Height=36,Foreground=B("#FFFFFF"),Background=B(panel),Padding=new(32,5,30,5)};
+    readonly TextBlock searchHint=new(){Foreground=B("#8C93A0"),Margin=new(34,0,30,0),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,IsHitTestVisible=false};
+    readonly Button clearSearch;
     readonly DispatcherTimer updates=new(){Interval=TimeSpan.FromMilliseconds(380)};
     readonly DispatcherTimer filter=new(){Interval=TimeSpan.FromMilliseconds(220)};
     readonly WrapPanel lookupBar=new(){Margin=new(22,14,16,4)};
@@ -58,8 +60,16 @@ internal sealed partial class Hub:UserControl
         var top=lookupBar;
         DockPanel.SetDock(top,Dock.Top);layout.Children.Add(top);
         top.Children.Add(section);
-        top.Children.Add(new Ui.PhIcon{Kind="magnifying-glass",Size=17,Foreground=B(muted),Margin=new(8)});
-        top.Children.Add(search);
+        clearSearch=Btn(new Ui.PhIcon{Kind="x",Size=14,Foreground=B(muted)},()=>{search.Clear();filter.Stop();Render();search.Focus();});
+        clearSearch.Background=Brushes.Transparent;clearSearch.Padding=new(6,4,6,4);clearSearch.Margin=new(0,0,2,0);
+        clearSearch.HorizontalAlignment=HorizontalAlignment.Right;clearSearch.VerticalAlignment=VerticalAlignment.Center;
+        clearSearch.Visibility=Visibility.Collapsed;clearSearch.Focusable=false;
+        var searchWrap=new Grid{Width=260,Height=36,Margin=new(6,0,6,0)};
+        searchWrap.Children.Add(search);
+        searchWrap.Children.Add(new Ui.PhIcon{Kind="magnifying-glass",Size=16,Foreground=B(muted),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Margin=new(10,0,10,0),IsHitTestVisible=false});
+        searchWrap.Children.Add(searchHint);
+        searchWrap.Children.Add(clearSearch);
+        top.Children.Add(searchWrap);
         top.Children.Add(actions);
         top.Children.Add(metadataState);top.Children.Add(status);
         metadataPulse.Tick+=(_,_)=>MetadataStatus();
@@ -83,12 +93,36 @@ internal sealed partial class Hub:UserControl
             if(IsVisible&&!updates.IsEnabled)updates.Start();
         }),()=>Owner.LibrarySuspended);
         if(db.Options.Roots.Count>0)index.Watch();
-        search.TextChanged+=(_,_)=>{filter.Stop();filter.Start();};
+        search.TextChanged+=(_,_)=>{SyncSearchUi();filter.Stop();filter.Start();};
         filter.Tick+=(_,_)=>{filter.Stop();if(search.Text!="" && (page is "sources" or "home"||detail!="")){detail="";page="all";}Render();};
         IsVisibleChanged+=(_,_)=>{if(!IsVisible){DismissToast();lastScene=null;Owner.EndEmbeddedSettings();pulse.Stop();metadataPulse.Stop();body.Children.Clear();}};
         pulse.Tick+=(_,_)=>ReadCapture();
     }
     internal void Hide(){Visibility=Visibility.Collapsed;Owner.Focus();}
+    internal TextBox SearchInput=>search;
+    internal TextBlock SearchPlaceholder=>searchHint;
+    internal Button SearchClearButton=>clearSearch;
+    void SyncSearchUi()
+    {
+        searchHint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+        clearSearch.Visibility=search.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
+    }
+    internal bool FocusSearch()
+    {
+        if(page=="home"&&detail=="")Go("all");
+        if(lookupBar.Visibility!=Visibility.Visible)return false;
+        search.Focus();
+        search.SelectAll();
+        return true;
+    }
+    internal bool EscapeSearch()
+    {
+        if(!search.IsKeyboardFocused||search.Text.Length==0)return false;
+        search.Clear();
+        filter.Stop();
+        Render();
+        return true;
+    }
     internal void ShowHome()
     {
         if(IsVisible && page=="home" && detail=="" && !dirty && body.Children.Count>0)
@@ -102,6 +136,9 @@ internal sealed partial class Hub:UserControl
         DismissToast();
         ((Border)Content).Child.SetValue(FlowDirectionProperty,arabic()?FlowDirection.RightToLeft:FlowDirection.LeftToRight);
         search.ToolTip=L("ابحث بالاسم أو التصنيف أو اسم الملف","Search by title, genre or filename");
+        searchHint.Text=L("بحث في المكتبة…","Search library…");
+        clearSearch.ToolTip=L("مسح البحث","Clear search");
+        SyncSearchUi();
         Visibility=Visibility.Visible;rendering=true;try{Reload();}finally{rendering=false;}
         RestoreScroll(target==null?location:0);
     }
@@ -152,7 +189,11 @@ internal sealed partial class Hub:UserControl
         win.Resources[typeof(TextBox)]=Owner.FindResource(typeof(TextBox));
         win.Loaded+=(_,_)=>Owner.Reveal(p);p.Children.Add(T(label,16));
         var text=new TextBox{Text=initial,Margin=new(5),Padding=new(9)};p.Children.Add(text);
-        var ok=Btn(L("حفظ","Save"),()=>win.DialogResult=true,true);ok.IsDefault=true;p.Children.Add(ok);
+        var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new(0,12,0,0)};
+        var cancel=Btn(L("إلغاء","Cancel"),()=>win.DialogResult=false);cancel.IsCancel=true;cancel.MinWidth=90;
+        var ok=Btn(L("حفظ","Save"),()=>win.DialogResult=true,true);ok.IsDefault=true;ok.MinWidth=90;
+        buttons.Children.Add(cancel);buttons.Children.Add(ok);
+        p.Children.Add(buttons);
         win.Loaded+=(_,_)=>{text.Focus();text.SelectAll();};
         return win.ShowDialog()==true?text.Text.Trim():null;
     }

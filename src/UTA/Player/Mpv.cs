@@ -41,7 +41,7 @@ internal sealed class Mpv : IDisposable
             Opt("slang", "ara,ar,eng,en");
             Opt("sub-file-paths", "sub;subs;Subs;Subtitles;subtitles");
             Opt("sub-auto", "fuzzy");
-            Opt("sub-ass-override", "no");
+            Opt("sub-ass-override", "scale");
             Opt("input-default-bindings", "yes");
             Opt("load-scripts", "yes");
             Opt("screenshot-directory", Path.Combine(config, "Screenshots"));

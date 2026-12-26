@@ -23,8 +23,27 @@ public partial class PlayerWindow
         miniToggle.Foreground=Brush(mini?"#65E7B9":"#E4E9F1");
     }
     Button shot=null!,previousEpisode=null!,nextEpisode=null!,playButton=null!,miniToggle=null!;
+    readonly Dictionary<string,Button> panelButtons=[];
+    void HighlightActivePane()
+    {
+        string active=pane switch{
+            "tracks" or "sync" or "subtitles"=>"tracks",
+            "basic" or "basic-video" or "basic-audio" or "basic-playback" or "advanced" or "output"=>"basic",
+            "list"=>"list",
+            "image"=>"image",
+            "info"=>"info",
+            _=>""
+        };
+        foreach(var (key,btn) in panelButtons)
+        {
+            bool on=key==active;
+            btn.Background=on?Brush("#193331"):Brushes.Transparent;
+            btn.Foreground=Brush(on?"#65DFB2":"#E4E9F1");
+        }
+    }
     void Headers()
     {
+        panelButtons.Clear();
         foreach(var group in new[]{Actions,Buttons,Sound,Views,OpenActions})group.Children.Clear();
         Stage.FlowDirection=Pane.FlowDirection=Side.FlowDirection=OpenActions.FlowDirection=prefs.Arabic?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
         Screen.FlowDirection=FlowDirection.LeftToRight;
@@ -54,20 +73,24 @@ public partial class PlayerWindow
         Btn(OpenActions,"film-strip",local,ChooseFolder,local).Margin=new(9,2,9,2);
         string library=L("المكتبة","Library");
         Btn(OpenActions,"rows",library,OpenLibrary,library);
+        void Divider()=>Actions.Children.Add(new Border{Width=1,Height=18,Background=Brush("#303238"),Margin=new(6,0,6,0),VerticalAlignment=VerticalAlignment.Center});
         Btn(Actions,"arrow-left",L("رجوع","Back")+"   Alt+←",()=>Navigate("back"));
         Btn(Actions,"app-window",L("الرئيسية","Home"),()=>Navigate("home"));
-        Btn(Actions,"stack",L("الحلقات","Episodes"),()=>Navigate("episodes"));
-        Btn(Actions,"rows",library,OpenLibrary);
+        Btn(Actions,"stack",library,OpenLibrary);
+        Btn(Actions,"rows",L("الحلقات","Episodes"),()=>Navigate("episodes"));
+        Divider();
         Btn(Actions,"folder-open",open+"   Ctrl+O",()=>Choose());
-        Btn(Actions,"film-strip",TitleFor("list"),()=>Switch("list"));
-        Btn(Actions,"closed-captioning",TitleFor("tracks"),()=>Switch("tracks"));
-        Btn(Actions,"sparkle",TitleFor("image")+"   Ctrl+J",()=>Switch("image"));
-        Btn(Actions,"gauge",TitleFor("info"),()=>Switch("info"));
-        Btn(Actions,"gear-six",TitleFor("basic"),()=>Switch("basic-video"));
+        panelButtons["list"]=Btn(Actions,"film-strip",TitleFor("list"),()=>Switch("list"));
+        panelButtons["tracks"]=Btn(Actions,"closed-captioning",TitleFor("tracks"),()=>Switch("tracks"));
+        panelButtons["image"]=Btn(Actions,"sparkle",TitleFor("image")+"   Ctrl+J",()=>Switch("image"));
+        panelButtons["info"]=Btn(Actions,"gauge",TitleFor("info"),()=>Switch("info"));
+        panelButtons["basic"]=Btn(Actions,"gear-six",TitleFor("basic"),()=>Switch("basic-video"));
+        HighlightActivePane();
+        Divider();
         var lang=new Button{Content=prefs.Arabic?"EN":"عربي",Style=(Style)FindResource("Bare"),FontWeight=FontWeights.SemiBold};
         lang.Click+=(_,_)=>{prefs.Arabic=!prefs.Arabic; Headers(); if(pane!="") DrawPane();};
         Actions.Children.Add(lang);
-        Actions.Children.Add(new Border{Width=1,Height=20,Background=Brush("#344052"),Margin=new(9,0,10,0)});
+        Divider();
         Btn(Actions,"minus",L("تصغير","Minimize"),()=>WindowState=WindowState.Minimized);
         Btn(Actions,"square",L("تكبير","Maximize"),Maximize);
         Btn(Actions,"x",L("إغلاق","Close"),Close);
@@ -111,6 +134,9 @@ public partial class PlayerWindow
     };
     StackPanel? embeddedSettings;
     StackPanel SettingsTarget=>embeddedSettings??Pane;
+    internal void OpenSidePaneForTest(string name)=>Switch(name);
+    internal PlayerPrefs PrefsForTest=>prefs;
+    internal StackPanel SidePaneForTest=>Pane;
     internal void EmbedSettings(StackPanel target,string section)
     {
         embeddedSettings=target;pane=section;DrawPane();
@@ -129,6 +155,7 @@ public partial class PlayerWindow
         if(engine!=null){engine.Inspecting=name is "info" or "list" or "tracks";if(engine.Inspecting)engine.Send(_=>{});}
         Side.Visibility=Visibility.Visible;
         Scroll.ScrollToTop();
+        HighlightActivePane();
         DrawPane();
         Reveal(Scroll);
         Wake();
@@ -137,7 +164,7 @@ public partial class PlayerWindow
     {
         CancelSubtitleJob();
         if(engine!=null)engine.Inspecting=false;
-        EndEmbeddedSettings();pane="";Side.Visibility=Visibility.Collapsed;SettingsTarget.Children.Clear();Wake();
+        EndEmbeddedSettings();pane="";HighlightActivePane();Side.Visibility=Visibility.Collapsed;SettingsTarget.Children.Clear();Wake();
     }
     void DrawPane()
     {
@@ -273,20 +300,60 @@ public partial class PlayerWindow
         Tracks(L("الترجمة","Subtitles"),details?.Subs??[],state?.Sub??-1,"sid",true);
         Tracks(L("ترجمة ثانية","Secondary subtitles"),details?.Subs.Where(t=>t.Id!=state?.Sub).ToArray()??[],state?.Secondary??-1,"secondary-sid",true);
 
-        Row(TitleFor("sync"),()=>Switch("sync"),true);
-        Row(L("إضافة ترجمة خارجية","Add external subtitle"),()=>{
+        bool hasSub=state is {Path.Length:>0} && details?.Subs.Any(t=>t.Id==state.Sub)==true;
+        var syncContent=new StackPanel{Orientation=Orientation.Horizontal};
+        syncContent.Children.Add(new PhIcon{Kind="waveform",Size=18,Foreground=Brush(hasSub?"#65DFB2":"#9CADBD"),VerticalAlignment=VerticalAlignment.Center});
+        syncContent.Children.Add(new TextBlock{Text=hasSub?TitleFor("sync"):TitleFor("sync")+"  ·  "+L("اختر ترجمة أولًا","Select a subtitle first"),
+            Margin=new(9,0,0,0),FontWeight=hasSub?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
+        var syncBtn=new Button{Content=syncContent,HorizontalContentAlignment=HorizontalAlignment.Left,HorizontalAlignment=HorizontalAlignment.Stretch,
+            Background=Brush(hasSub?"#193331":"#22252B"),Foreground=Brush(hasSub?"#F2F7FF":"#9CADBD"),
+            BorderBrush=hasSub?Brush("#65DFB2"):Brushes.Transparent,BorderThickness=new(hasSub?1:0),
+            Padding=new(hasSub?13:14,hasSub?10:11,hasSub?13:14,hasSub?10:11),Margin=new(0,3,0,3),IsEnabled=hasSub};
+        syncBtn.Click+=(_,_)=>Switch("sync");
+        SettingsTarget.Children.Add(syncBtn);
+        Pair(L("+ ترجمة","+ Subtitle"),()=>{
             var files=Pick("Subtitles|"+string.Join(';',LocalFiles.Sub.Select(ext=>"*"+ext))+"|All files|*.*");
             if(files.Length>0)Files(files);
-        });
-        Row(L("إضافة مسار صوتي","Add external audio"),()=>{foreach(string file in Pick())engine?.Cmd("audio-add",file,"select");});
+        },L("+ صوت","+ Audio"),()=>{foreach(string file in Pick())engine?.Cmd("audio-add",file,"select");});
         Tracks(L("الفصول","Chapters"),details?.Chapters??[],state?.Chapter??-1,"chapter",false);
-        Range(L("تأخير الصوت (ث)","Audio delay (s)"),-5,5,.05,state?.AudioDelay??0,d=>engine?.TrackOption("audio-delay",Mpv.F(d)));
-        Range(L("تأخير الترجمة (ث)","Subtitle delay (s)"),-30,30,.1,state?.SubDelay??0,d=>engine?.TrackOption("sub-delay",Mpv.F(d)));
-        Pair(L("تصفير المزامنة","Reset sync"),()=>{engine?.TrackOption("audio-delay","0");engine?.TrackOption("sub-delay","0");Dispatcher.InvokeAsync(async()=>{await Task.Delay(280);if(pane=="tracks")DrawPane();});},
-            L("تبديل الترجمة","Toggle subs"),()=>engine?.Cmd("cycle","sub-visibility"));
-        Range(L("حجم الترجمة","Subtitle scale"),.5,2,.05,state?.SubScale??1,v=>engine?.Set("sub-scale",Mpv.F(v)));
-        Range(L("موضع الترجمة","Subtitle position"),0,150,1,state?.SubPos??100,v=>engine?.Set("sub-pos",Mpv.F(v)));
-        Row(L("لغة الترجمة ومظهرها","Subtitle preferences"),()=>Switch("subtitles"));
+        SubtitleSizeControl(compact:true);
+        SubtitlePositionControl();
+        var quickActions=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Margin=new(0,4,0,4)};
+        var styleContent=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
+        styleContent.Children.Add(new PhIcon{Kind="palette",Size=16,Foreground=Brush("#65DFB2"),VerticalAlignment=VerticalAlignment.Center});
+        styleContent.Children.Add(new TextBlock{Text=L("مظهر الترجمة","Subtitle style"),Margin=new(7,0,0,0),VerticalAlignment=VerticalAlignment.Center});
+        var styleBtn=new Button{Content=styleContent,HorizontalContentAlignment=HorizontalAlignment.Center,
+            Background=Brush("#22252B"),BorderBrush=Brush("#343942"),BorderThickness=new(1),Padding=new(8,9,8,9),Margin=new(0,2,3,2)};
+        styleBtn.Click+=(_,_)=>Switch("subtitles");
+        var toggleBtn=new Button{Content=L("إخفاء / إظهار","Toggle subs"),HorizontalContentAlignment=HorizontalAlignment.Center,
+            Background=Brush("#22252B"),BorderBrush=Brush("#343942"),BorderThickness=new(1),Padding=new(8,9,8,9),Margin=new(3,2,0,2)};
+        toggleBtn.Click+=(_,_)=>engine?.Cmd("cycle","sub-visibility");
+        quickActions.Children.Add(styleBtn);
+        quickActions.Children.Add(toggleBtn);
+        SettingsTarget.Children.Add(quickActions);
+        var timingPanel=new StackPanel{Margin=new(0,4,0,0)};
+        void TimingRange(string title,double min,double max,double step,double value,Action<double> change)
+        {
+            var label=new TextBlock{Text=title+"    "+Mpv.F(value),TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new(2,10,2,4),Foreground=Brush("#9CADBD")};
+            timingPanel.Children.Add(label);
+            var slider=new Slider{Minimum=min,Maximum=max,Value=value,IsSnapToTickEnabled=true,TickFrequency=step,
+                FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
+            slider.ValueChanged+=(_,_)=>{label.Text=title+"    "+Mpv.F(slider.Value);change(slider.Value);};
+            timingPanel.Children.Add(slider);
+        }
+        TimingRange(L("تأخير الصوت (ث)","Audio delay (s)"),-5,5,.05,state?.AudioDelay??0,d=>engine?.TrackOption("audio-delay",Mpv.F(d)));
+        TimingRange(L("تأخير الترجمة (ث)","Subtitle delay (s)"),-30,30,.1,state?.SubDelay??0,d=>engine?.TrackOption("sub-delay",Mpv.F(d)));
+        var resetSync=new Button{Content=L("تصفير المزامنة","Reset sync"),Background=Brush("#22252B"),Padding=new(10,8,10,8),Margin=new(0,8,0,2)};
+        resetSync.Click+=(_,_)=>{engine?.TrackOption("audio-delay","0");engine?.TrackOption("sub-delay","0");Dispatcher.InvokeAsync(async()=>{await Task.Delay(280);if(pane=="tracks")DrawPane();});};
+        timingPanel.Children.Add(resetSync);
+        bool hasDelay=Math.Abs(state?.AudioDelay??0)>0.01||Math.Abs(state?.SubDelay??0)>0.01;
+        SettingsTarget.Children.Add(new Expander{
+            Header=L("التوقيت والتأخير","Timing & delay"),
+            Foreground=Brush("#D8E6ED"),
+            Content=timingPanel,
+            IsExpanded=hasDelay,
+            Margin=new(0,8,0,0)
+        });
     }
     void ViewPane()
     {
@@ -299,6 +366,6 @@ public partial class PlayerWindow
         Row(L("المشغّل المصغر","Mini player"),Mini);
         Row(L("مجلد لقطات الشاشة","Screenshots folder"),()=>OpenPath(Path.Combine(folder,"Screenshots")));
         Row(TitleFor("tracks"),()=>Switch("tracks"));
-        Label("Space   ·   ← →   ·   F   ·   Esc   ·   Ctrl + O");
+        Label("Space   ·   ← →   ·   F   ·   Esc   ·   Ctrl + O   ·   Ctrl + / − / 0");
     }
 }

@@ -252,20 +252,69 @@ internal sealed partial class Hub
         }
         input.TextChanged+=(_,_)=>Draw();Draw();
     }
+    internal static bool TryParseSeconds(string input,out int seconds)
+    {
+        if(string.IsNullOrWhiteSpace(input)){seconds=0;return true;}
+        if(!int.TryParse(input.Trim(),out int value)||value<0){seconds=0;return false;}
+        seconds=Math.Clamp(value,0,3600);
+        return true;
+    }
+    internal static bool TryParseOffsets(string input,out Dictionary<int,int> offsets)
+    {
+        offsets=[];
+        foreach(var part in input.Split([',','،'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+        {
+            var pair=part.Split('=');
+            if(pair.Length!=2||!int.TryParse(pair[0].Trim(),out int season)||season<=0||!int.TryParse(pair[1].Trim(),out int offset)||offset<0)
+                return false;
+            offsets[season]=Math.Clamp(offset,0,99999);
+        }
+        return true;
+    }
+    internal void OpenEdit(Asset[] a)=>Edit(a);
     void Edit(Asset[] a)
     {
         body.Children.Clear();scroll.ScrollToTop();var w=For(a);
+        body.MaxWidth=760;body.HorizontalAlignment=HorizontalAlignment.Left;
         Row(Btn("‹  "+TitleOf(a),Render));
-        void Field(string name,string value,Action<string> apply)=>Row(Btn(name+"    "+value,()=>{if(Ask(name,value) is {} s){apply(s);Save(a);Edit(a);}}));
-        Field(L("عنوان العرض","Display title"),w.Title,s=>w.Title=s);
-        Field(L("أسماء بديلة مفصولة بفاصلة","Aliases, comma separated"),string.Join(", ",w.Aliases),s=>w.Aliases=s.Split([',','،'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).ToList());
-        Field(L("لغة الصوت","Audio languages")+"  jpn,eng",w.Audio,s=>{w.Audio=s;db.Remove<SeriesTrack>(a[0].Show+"|aid");});
-        Field(L("لغة الترجمة","Subtitle languages"),w.Sub,s=>{w.Sub=s;db.Remove<SeriesTrack>(a[0].Show+"|sid");});
-        Field(L("مدة المقدمة بالثواني","Intro seconds"),w.Intro.ToString(),s=>w.Intro=Math.Clamp(int.Parse(s),0,3600));
-        Field(L("مدة النهاية بالثواني","Ending seconds"),w.Ending.ToString(),s=>w.Ending=Math.Clamp(int.Parse(s),0,3600));
-        Field(L("إزاحة الترقيم المطلق لكل موسم","Absolute offsets by season")+"  1=0,2=12",string.Join(",",w.Offset.Select(k=>$"{k.Key}={k.Value}")),s=>w.Offset=s.Split(',',StringSplitOptions.RemoveEmptyEntries).Select(v=>v.Split('=')).ToDictionary(x=>int.Parse(x[0]),x=>Math.Clamp(int.Parse(x[1]),0,99999)));
-        Row(Btn(L("اختيار غلاف","Set poster"),()=>ChoosePoster(a)));
-        Say(L("إعداد الصورة لهذا العمل","Picture preset for this title"),17,mint);
+        void Field(string name,string value,Func<string,bool> apply)
+        {
+            var card=new DockPanel();
+            var editIcon=new UTA.Ui.PhIcon{Kind="pencil-simple",Size=16,Foreground=B(muted),VerticalAlignment=VerticalAlignment.Center,Margin=new(12,0,4,0)};
+            DockPanel.SetDock(editIcon,Dock.Right);
+            card.Children.Add(editIcon);
+            var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+            text.Children.Add(new TextBlock{Text=name,FontSize=12,Foreground=B(muted),Margin=new(0,0,0,2)});
+            text.Children.Add(new TextBlock{Text=value==""?L("غير محدد","Not set"):value,FontSize=15,Foreground=B(value==""?muted:"#F2F7FF"),TextWrapping=TextWrapping.Wrap});
+            card.Children.Add(text);
+            var btn=Btn(card,()=>{if(Ask(name,value) is {} s && apply(s)){Save(a);Edit(a);}});
+            btn.HorizontalAlignment=HorizontalAlignment.Stretch;
+            btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            btn.Padding=new(16,11,16,11);
+            btn.Margin=new(4,4,4,4);
+            body.Children.Add(btn);
+        }
+        Say(L("معلومات العرض","Display info"),17,mint);
+        Field(L("عنوان العرض","Display title"),w.Title,s=>{w.Title=s;return true;});
+        Field(L("أسماء بديلة مفصولة بفاصلة","Aliases, comma separated"),string.Join(", ",w.Aliases),s=>{w.Aliases=s.Split([',','،'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).ToList();return true;});
+        Say(L("اللغات والتوقيت","Languages & timing"),17,mint);
+        Field(L("لغة الصوت","Audio languages")+"  (jpn,eng)",w.Audio,s=>{w.Audio=s;db.Remove<SeriesTrack>(a[0].Show+"|aid");return true;});
+        Field(L("لغة الترجمة","Subtitle languages"),w.Sub,s=>{w.Sub=s;db.Remove<SeriesTrack>(a[0].Show+"|sid");return true;});
+        Field(L("مدة المقدمة بالثواني","Intro seconds"),w.Intro.ToString(),s=>{
+            if(!TryParseSeconds(s,out int seconds)){Notify(L("أدخل رقمًا صحيحًا بالثواني (0–3600)","Enter a whole number of seconds (0–3600)"),true);return false;}
+            w.Intro=seconds;return true;
+        });
+        Field(L("مدة النهاية بالثواني","Ending seconds"),w.Ending.ToString(),s=>{
+            if(!TryParseSeconds(s,out int seconds)){Notify(L("أدخل رقمًا صحيحًا بالثواني (0–3600)","Enter a whole number of seconds (0–3600)"),true);return false;}
+            w.Ending=seconds;return true;
+        });
+        Field(L("إزاحة الترقيم المطلق لكل موسم","Absolute offsets by season")+"  (1=0,2=12)",string.Join(",",w.Offset.Select(k=>$"{k.Key}={k.Value}")),s=>{
+            if(!TryParseOffsets(s,out var offsets)){Notify(L("استخدم الصيغة: 1=0,2=12","Use the format: 1=0,2=12"),true);return false;}
+            w.Offset=offsets;return true;
+        });
+        Say(L("الغلاف والصورة","Poster & picture"),17,mint);
+        Row(OutlinedAction("image",L("اختيار غلاف","Set poster"),()=>ChoosePoster(a)));
+        Say(L("إعداد الصورة لهذا العمل","Picture preset for this title"),15,muted);
         var row=Row();
         foreach(var name in Picture.Presets.Prepend(""))row.Children.Add(Btn(name==""?L("من المشغل","From player"):name,()=>{w.Picture=name;w.PictureSettings=null;Save(a);},w.Picture==name));
     }

@@ -49,8 +49,15 @@ internal sealed partial class Hub
                 popup.Items.Add(ActionItem(r.Label,()=>Go("all",r.Path)));
             popup.IsOpen=true;
         }
-        actions.Children.Add(Btn(L("تصفية  ﹀","Filter  ﹀"),Filter,filtered));
-        actions.Children.Add(Btn(order==""?L("ترتيب  ﹀","Sort  ﹀"):Label(order),()=>{
+        static StackPanel DropLabel(string text)
+        {
+            var stack=new StackPanel{Orientation=Orientation.Horizontal};
+            stack.Children.Add(new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center});
+            stack.Children.Add(new PhIcon{Kind="caret-down",Size=14,Margin=new(6,1,0,0),VerticalAlignment=VerticalAlignment.Center});
+            return stack;
+        }
+        actions.Children.Add(Btn(DropLabel(L("تصفية","Filter")),Filter,filtered));
+        actions.Children.Add(Btn(order==""?DropLabel(L("ترتيب","Sort")):(object)Label(order),()=>{
             var sort=PopupMenu();
             foreach(var k in new[]{"","title","new","year","history"})
                 sort.Items.Add(ActionItem(k==""?L("افتراضي","Default"):Label(k),()=>order=k,k==order));

@@ -72,7 +72,8 @@ internal sealed partial class Hub
                 if(!Confirm(L("إزالة المجلد من مكتبة UTA فقط؟ ستبقى ملفاتك على الجهاز.","Remove this folder from UTA only? Files on disk will stay in place.")))return;
                 o.Roots.Remove(r);Change(true);
             });
-            var more=Btn("•••",()=>{menu.PlacementTarget=row;menu.IsOpen=true;});
+            var more=Btn("⋯",()=>{menu.PlacementTarget=row;menu.IsOpen=true;});
+            more.Background=Brushes.Transparent;more.FontSize=18;more.ToolTip=L("خيارات المجلد","Folder options");
             DockPanel.SetDock(more,Dock.Right);row.Children.Add(more);row.ContextMenu=menu;
             row.Children.Add(new Ui.PhIcon{Kind="folder",Size=23,Foreground=B(muted),Margin=new(8)});
             var info=new StackPanel();

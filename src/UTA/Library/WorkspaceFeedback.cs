@@ -28,7 +28,7 @@ internal sealed partial class Hub
         var row=new DockPanel();
         row.Children.Add(new PhIcon{Kind=warning?"info":"check",Size=19,
             Foreground=B(warning?"#FFCA87":mint),VerticalAlignment=VerticalAlignment.Center});
-        var close=Btn("×",DismissToast);
+        var close=Btn(new PhIcon{Kind="x",Size=15,Foreground=B(muted)},DismissToast);
         close.Background=Brushes.Transparent;close.Padding=new(8,3,8,3);
         close.ToolTip=L("إغلاق","Dismiss");
         DockPanel.SetDock(close,Dock.Right);row.Children.Add(close);

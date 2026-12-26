@@ -262,6 +262,7 @@ public partial class PlayerWindow : Window
         if(ending)return;
         var old=state;
         state=s;
+        subtitleSize.Observe(s.SubScale,old?.Path!=s.Path || old?.Index!=s.Index);
         if(old?.Path!=s.Path || old?.Index!=s.Index){
             ClearPreview();ResetEpisodeChoice();CancelSubtitleJob();syncCache=null;
             if(pane=="tracks")details=null;
@@ -506,7 +507,8 @@ public partial class PlayerWindow : Window
     void Keys(object sender,KeyEventArgs e)
     {
         if(pane=="sync" && e.OriginalSource is ListBox or ListBoxItem && e.Key is Key.Enter or Key.Up or Key.Down or Key.Home or Key.End or Key.PageDown or Key.PageUp)return;
-        if(Keyboard.FocusedElement is TextBox or PasswordBox or ComboBox && e.Key!=Key.System && e.Key!=Key.Escape)return;
+        if(Keyboard.FocusedElement is TextBox or PasswordBox or ComboBox && e.Key!=Key.System && e.Key!=Key.Escape &&
+           !(hub?.IsVisible==true && Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.F))return;
         var key=e.Key==Key.System?e.SystemKey:e.Key;
         var mods=Keyboard.Modifiers;
         if(mods.HasFlag(ModifierKeys.Alt)&&key==Key.F4)return;
@@ -517,7 +519,8 @@ public partial class PlayerWindow : Window
         e.Handled=true; Wake();
         if(hub?.IsVisible==true)
         {
-            if(key==Key.Escape)hub.Back();
+            if(mods==ModifierKeys.Control && key==Key.F && hub.FocusSearch())return;
+            if(key==Key.Escape){if(!hub.EscapeSearch())hub.Back();}
             else e.Handled=false;
             return;
         }
@@ -531,6 +534,27 @@ public partial class PlayerWindow : Window
             return;
         }
         if(mods==ModifierKeys.Control && key==Key.O){Choose();return;}
+        if(engine!=null && mods==ModifierKeys.Control)
+        {
+            if(key is Key.OemPlus or Key.Add && !customKeys.Contains("Ctrl++") && !customKeys.Contains("Ctrl+="))
+            {
+                ApplySubtitleScale(CurrentSubtitleSize()+.1,showFeedback:true);
+                if(pane is "tracks" or "basic-audio")DrawPane();
+                return;
+            }
+            if(key is Key.OemMinus or Key.Subtract && !customKeys.Contains("Ctrl+-"))
+            {
+                ApplySubtitleScale(CurrentSubtitleSize()-.1,showFeedback:true);
+                if(pane is "tracks" or "basic-audio")DrawPane();
+                return;
+            }
+            if(key is Key.D0 or Key.NumPad0 && !customKeys.Contains("Ctrl+0"))
+            {
+                ApplySubtitleScale(1,showFeedback:true);
+                if(pane is "tracks" or "basic-audio")DrawPane();
+                return;
+            }
+        }
         if(engine!=null && mods==ModifierKeys.None && key is Key.Space or Key.F or Key.Q)
         {
             // Honor an explicit input.conf binding before applying the host shortcut.

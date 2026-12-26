@@ -132,7 +132,7 @@
                     </StackPanel>
                 </Grid>
             </Grid>
-            <Border x:Name="Side" Grid.Column="1" BorderBrush="{DynamicResource Uta303238}" BorderThickness="1,0,0,0" Width="340" Background="#181A1E" Visibility="Collapsed">
+            <Border x:Name="Side" Grid.Column="1" BorderBrush="{DynamicResource Uta303238}" BorderThickness="1,0,0,0" Width="340" Background="{DynamicResource Uta181A1E}" Visibility="Collapsed">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="18,15,12,6">
                         <Button Style="{StaticResource Bare}" DockPanel.Dock="Right" Click="HideSide"><p:PhIcon Kind="x" Size="18"/></Button>
@@ -150,7 +150,7 @@
             <Button x:Name="PlayFollowing" Click="PlayFollowingNow" Style="{StaticResource Primary}" Padding="14,8"/>
             <Button x:Name="CancelFollowing" Click="CancelOnce"/>
         </StackPanel>
-        <Border x:Name="Notice" HorizontalAlignment="Center" MaxWidth="620" CornerRadius="12" BorderBrush="#354B49" BorderThickness="1" Background="#23262C" Margin="12,4" Visibility="Collapsed" Padding="16,9">
+        <Border x:Name="Notice" HorizontalAlignment="Center" MaxWidth="620" CornerRadius="12" BorderBrush="{DynamicResource Uta354B49}" BorderThickness="1" Background="{DynamicResource Uta23262C}" Margin="12,4" Visibility="Collapsed" Padding="16,9">
             <TextBlock x:Name="Message" Foreground="{DynamicResource UtaB6F5EA}" TextWrapping="Wrap" MaxHeight="68" TextAlignment="Center"/>
         </Border>
         </StackPanel>
@@ -175,7 +175,7 @@
                                     <ProgressBar.Template>
                                         <ControlTemplate TargetType="ProgressBar">
                                             <Grid>
-                                                <Border x:Name="PART_Track" CornerRadius="2.5" Background="#334051"/>
+                                                <Border x:Name="PART_Track" CornerRadius="2.5" Background="{DynamicResource Uta334051}"/>
                                                 <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2.5" Background="{DynamicResource Mint}"/>
                                             </Grid>
                                         </ControlTemplate>

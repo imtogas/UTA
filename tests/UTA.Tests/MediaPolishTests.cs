@@ -1,4 +1,5 @@
 using UTA.Library;
+using UTA.Player;
 
 namespace UTA.Tests;
 
@@ -148,6 +149,81 @@ public static class MediaPolishTests
         Assert.True(after.Pinned==null&&after.Data==null&&after.Candidates.Count==0&&after.PosterUrl==""&&after.RefreshRequested,"Cleared pinned match and queued refresh");
         Assert.True(after.Favorite&&after.Later&&after.Title=="Custom"&&after.Poster=="custom.jpg"&&after.Aliases.SequenceEqual(["Alt"])&&after.Links.GetValueOrDefault("ep1.mkv")=="ep1.ass","Preserved user preferences");
         Assert.True(after.Audio=="jpn"&&after.Sub=="ara"&&after.Intro==90&&after.Ending==85&&after.Offset.GetValueOrDefault(2)==12&&after.Picture=="Anime4K","Preserved playback settings");
+    }
+
+    [Test]
+    public static void Edit_number_parsers_validate_seconds_and_offsets()
+    {
+        Assert.True(Hub.TryParseSeconds("", out int empty) && empty == 0, "Empty seconds defaults to 0");
+        Assert.True(Hub.TryParseSeconds(" 90 ", out int secs) && secs == 90, "Valid seconds");
+        Assert.True(Hub.TryParseSeconds("9999", out int clamped) && clamped == 3600, "Clamped max seconds");
+        Assert.True(!Hub.TryParseSeconds("-5", out _), "Reject negative seconds");
+        Assert.True(!Hub.TryParseSeconds("abc", out _), "Reject non-numeric seconds");
+
+        Assert.True(Hub.TryParseOffsets("", out var emptyOffsets) && emptyOffsets.Count == 0, "Empty offsets");
+        Assert.True(Hub.TryParseOffsets("1=0، 2=12, 3=100000", out var parsed)
+            && parsed[1] == 0 && parsed[2] == 12 && parsed[3] == 99999, "Valid offsets with Arabic comma and clamp");
+        Assert.True(!Hub.TryParseOffsets("0=10", out _), "Reject season 0");
+        Assert.True(!Hub.TryParseOffsets("1=-3", out _), "Reject negative offset");
+        Assert.True(!Hub.TryParseOffsets("1:12", out _), "Reject wrong separator");
+        Assert.True(!Hub.TryParseOffsets("bad", out _), "Reject garbage offsets");
+    }
+
+    [Test]
+    public static void Subtitle_size_shortcuts_accumulate_before_player_updates()
+    {
+        var size=new SubtitleSizeRequest();
+        double Read(long ms)=>size.Current(1.0,null,ms);
+        size.Request(PlayerPrefs.ClampSubtitleScale(Read(0)+.1),0);
+        Assert.Equal(1.1,Read(1),"immediate pane redraw");
+        size.Request(PlayerPrefs.ClampSubtitleScale(Read(10)+.1),10);
+        size.Observe(1.1,false);
+        Assert.Equal(1.2,Read(20),"old report must not swallow second press");
+        size.Observe(1.2,false);
+        Assert.Equal(1.5,size.Current(1.5,1.2,30),"later script override");
+        size.Request(.9,40);
+        size.Observe(1,true);
+        Assert.Equal(1.0,Read(50),"file changed");
+        size.Request(1.3,60);
+        Assert.Equal(1.0,Read(1100),"unacknowledged request expires");
+    }
+
+    [Test]
+    public static void Subtitle_ass_override_and_scale_helpers_normalize_and_clamp()
+    {
+        Assert.Equal("no", new PlayerPrefs { AssOverride = "unknown" }.NormalizedAssOverride(), "Invalid ASS mode falls back to no");
+        Assert.Equal("yes", new PlayerPrefs { AssOverride = "yes" }.NormalizedAssOverride(), "Standard ASS mode");
+        Assert.Equal("force", new PlayerPrefs { AssOverride = "force" }.NormalizedAssOverride(), "Force ASS mode");
+        Assert.Equal("strip", new PlayerPrefs { AssOverride = "strip" }.NormalizedAssOverride(), "Strip ASS mode");
+        Assert.Equal(0.5, PlayerPrefs.ClampSubtitleScale(0.1), "Scale lower clamp");
+        Assert.Equal(3.0, PlayerPrefs.ClampSubtitleScale(9.0), "Scale upper clamp");
+        Assert.Equal(1.25, PlayerPrefs.ClampSubtitleScale(1.254), "Scale rounding");
+        Assert.Equal(0.0, PlayerPrefs.ClampSubtitlePosition(-10), "Position lower clamp");
+        Assert.Equal(150.0, PlayerPrefs.ClampSubtitlePosition(220), "Position upper clamp");
+        Assert.Equal(95.0, PlayerPrefs.ClampSubtitlePosition(94.6), "Position rounding");
+
+        var prefsFile = Path.Combine(Folder(), "preferences.json");
+        var saved = new PlayerPrefs
+        {
+            AssOverride = "force",
+            SubtitleBold = true,
+            SubtitleScale = 1.25,
+            SubtitlePosition = 95,
+            Font = "IBM Plex Sans Arabic",
+            Color = "#FFE066",
+            Outline = "2.5",
+            Background = "#B3000000",
+        };
+        LocalFiles.Write(prefsFile, saved);
+        var loaded = LocalFiles.Read<PlayerPrefs>(prefsFile);
+        Assert.Equal("force", loaded.AssOverride, "Roundtrip AssOverride");
+        Assert.True(loaded.SubtitleBold, "Roundtrip SubtitleBold");
+        Assert.Equal(1.25, loaded.SubtitleScale ?? 0, "Roundtrip SubtitleScale");
+        Assert.Equal(95.0, loaded.SubtitlePosition ?? 0, "Roundtrip SubtitlePosition");
+        Assert.Equal("IBM Plex Sans Arabic", loaded.Font, "Roundtrip Font");
+        Assert.Equal("#FFE066", loaded.Color, "Roundtrip Color");
+        Assert.Equal("2.5", loaded.Outline, "Roundtrip Outline");
+        Assert.Equal("#B3000000", loaded.Background, "Roundtrip Background");
     }
 
     static Asset Episode(int number,string part="")=>new($"test-{number}.mkv","","anime",1,1,default,

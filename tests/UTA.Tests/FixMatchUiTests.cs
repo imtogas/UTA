@@ -124,6 +124,32 @@ public static class FixMatchUiTests
             Assert.Equal("image", ((StackPanel)fetchMissing.Content).Children.OfType<PhIcon>().Single().Kind, "Fetch missing posters icon");
             Assert.True(fetchMissing.BorderThickness.Left >= 1 && fetchMissing.Background is SolidColorBrush fmBg && fmBg.Color != accent.Color, "Fetch missing posters is outlined, not solid");
             Assert.Equal("arrows-clockwise", ((StackPanel)refreshAll.Content).Children.OfType<PhIcon>().Single().Kind, "Refresh all metadata icon");
+            var rememberSwitch = Descendants<CheckBox>(hub.FixBody).Single(c => Equals(c.Content, "Save encrypted for this Windows account"));
+            Assert.True(rememberSwitch.Style == (Style)w.FindResource("PreferenceSwitch"), "TMDB remember toggle uses PreferenceSwitch");
+
+            // Backup settings: Export ZIP is an outlined icon action beside Restore after closing.
+            hub.OpenSettingsGroup(9);
+            var backupButtons = Descendants<Button>(hub.FixBody).ToArray();
+            var exportBtn = backupButtons.Single(b => b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().Any(t => t.Text == "Export ZIP"));
+            var restoreBtn = backupButtons.Single(b => b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().Any(t => t.Text == "Restore after closing"));
+            Assert.Equal("export", ((StackPanel)exportBtn.Content).Children.OfType<PhIcon>().Single().Kind, "Export ZIP icon");
+            Assert.True(exportBtn.BorderThickness.Left >= 1 && exportBtn.Background is SolidColorBrush exBg && exBg.Color != accent.Color, "Export ZIP is outlined");
+            Assert.Equal("clock-counter-clockwise", ((StackPanel)restoreBtn.Content).Children.OfType<PhIcon>().Single().Kind, "Restore icon");
+
+            // Library search placeholder, clear button, FocusSearch and EscapeSearch.
+            hub.Open("all");
+            Assert.Equal(Visibility.Visible, hub.SearchPlaceholder.Visibility, "Placeholder visible when search empty");
+            Assert.Equal(Visibility.Collapsed, hub.SearchClearButton.Visibility, "Clear button hidden when search empty");
+            Assert.True(hub.FocusSearch(), "FocusSearch activates search box");
+            hub.SearchInput.Text = "Haikyuu";
+            Assert.Equal(Visibility.Collapsed, hub.SearchPlaceholder.Visibility, "Placeholder hidden when typing");
+            Assert.Equal(Visibility.Visible, hub.SearchClearButton.Visibility, "Clear button visible when typing");
+            hub.SearchClearButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("", hub.SearchInput.Text, "Clear button empties search");
+            Assert.Equal(Visibility.Visible, hub.SearchPlaceholder.Visibility, "Placeholder returns after clear");
+
+            // Empty player title is localized.
+            Assert.Equal("Player", w.FileTitle.Text, "English empty player title");
 
             // Details back arrow mirrors in RTL.
             hub.OpenDetails(sample);
@@ -156,26 +182,26 @@ public static class FixMatchUiTests
                 hub.OpenSettingsGroup(3);
                 ShotWindow(w, output, "metadata-settings-genesis-en");
 
+                hub.OpenSettingsGroup(9);
+                ShotWindow(w, output, "backup-settings-genesis-en");
+
                 pinnedDialog.Left = -10000; pinnedDialog.Top = -10000; pinnedDialog.ShowActivated = false; pinnedDialog.ShowInTaskbar = false;
                 pinnedDialog.Show();
                 ShotWindow(pinnedDialog, output, "match-dialog-pinned-en");
 
+                hub.Open("all");
                 hub.Fix(sample);
-                ShotWindow(w, output, "fix-match-genesis-en");
+                ShotWindow(w, output, "fix-match-cleaned-genesis-en");
 
                 w.Section("lang");
-                hub.Open();
+                hub.Open("all");
+                Assert.Equal("المشغّل", w.FileTitle.Text, "Arabic empty player title");
                 Genesis.Select(true);
-                hub.Fix(sample);
-                ShotWindow(w, output, "fix-match-genesis-ar");
+                hub.OpenEdit(sample);
+                ShotWindow(w, output, "edit-title-cleaned-genesis-ar");
 
-                var renameAr = hub.RenameWindow(sample);
-                renameAr.Left = -10000; renameAr.Top = -10000; renameAr.ShowActivated = false; renameAr.ShowInTaskbar = false;
-                renameAr.Show();
-                var multiAr = Descendants<CheckBox>(renameAr).Single();
-                multiAr.IsChecked = true;
-                ShotWindow(renameAr, output, "rename-dialog-ar");
-                renameAr.Close();
+                hub.Open("all");
+                hub.Fix(sample);
             }
 
             renameDialog.Close();
@@ -186,6 +212,88 @@ public static class FixMatchUiTests
                 var after = verify.For(key);
                 Assert.True(after.Pinned == null && after.Favorite, "Clear match unpinned while keeping Favorite");
             }
+
+            // Simplified Tracks & Subtitle style panes.
+            if (w.PrefsForTest.Arabic) w.Section("lang");
+            hub.Hide();
+            w.Width = 1120;
+            w.Height = 760;
+            w.OpenSidePaneForTest("tracks");
+            var size125 = Descendants<Button>(w.SidePaneForTest).Single(b => Equals(b.Content, "125%"));
+            size125.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(1.25, w.PrefsForTest.SubtitleScale ?? 0, "125% preset sets SubtitleScale");
+
+            var moveUp = Descendants<Button>(w.SidePaneForTest).Single(b => Equals(b.Content, "↑  Up"));
+            moveUp.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(95.0, w.PrefsForTest.SubtitlePosition ?? 0, "Up button shifts SubtitlePosition by -5");
+            Assert.Equal("force", w.PrefsForTest.AssOverride, "Moving position auto-enables force override");
+
+            Assert.True(Descendants<Button>(w.SidePaneForTest).Any(b => Equals(b.Content, "+ Subtitle")), "Compact + Subtitle button");
+            Assert.True(Descendants<Button>(w.SidePaneForTest).Any(b => Equals(b.Content, "+ Audio")), "Compact + Audio button");
+            var timingExpander = Descendants<Expander>(w.SidePaneForTest).Single(e => Equals(e.Header, "Timing & delay"));
+            Assert.True(!timingExpander.IsExpanded, "Timing & delay expander collapsed by default");
+
+            // Active panel icon is highlighted in top bar.
+            var ccBtn = Descendants<Button>(w.Actions).Single(b => b.Content is PhIcon { Kind: "closed-captioning" });
+            Assert.True(ccBtn.Background is SolidColorBrush ccBg && ccBg.Opacity > 0 && ccBg.Color.A > 0, "Active pane button highlighted");
+
+            w.OpenSidePaneForTest("subtitles");
+            var customToggle = Descendants<CheckBox>(w.SidePaneForTest).Single(c => Equals(c.Content, "Custom subtitle style"));
+            customToggle.IsChecked = false;
+            customToggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Assert.Equal("no", w.PrefsForTest.AssOverride, "Turning off Custom subtitle style sets no");
+
+            customToggle = Descendants<CheckBox>(w.SidePaneForTest).Single(c => Equals(c.Content, "Custom subtitle style"));
+            customToggle.IsChecked = true;
+            customToggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Assert.Equal("force", w.PrefsForTest.AssOverride, "Enabling Custom subtitle style sets force");
+
+            var ignoreFormatting = Descendants<CheckBox>(w.SidePaneForTest).Single(c => Equals(c.Content, "Ignore file formatting"));
+            ignoreFormatting.IsChecked = true;
+            ignoreFormatting.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Assert.Equal("strip", w.PrefsForTest.AssOverride, "Ignore file formatting sets strip");
+
+            var yellowBtn = Descendants<Button>(w.SidePaneForTest).Single(b => Equals(b.ToolTip, "#FFE066"));
+            yellowBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("#FFE066", w.PrefsForTest.Color, "Yellow swatch sets subtitle color");
+
+            var darkBgBtn = Descendants<Button>(w.SidePaneForTest).Single(b => Equals(b.Content, "Dark"));
+            darkBgBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("#B3000000", w.PrefsForTest.Background, "Dark preset sets subtitle background");
+
+            var boldToggle = Descendants<CheckBox>(w.SidePaneForTest).Single(c => Equals(c.Content, "Bold text"));
+            boldToggle.IsChecked = true;
+            boldToggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Assert.True(w.PrefsForTest.SubtitleBold, "Bold toggle sets SubtitleBold");
+
+            var langExpander = Descendants<Expander>(w.SidePaneForTest).Single(e => Equals(e.Header, "Languages & folder"));
+            Assert.True(!langExpander.IsExpanded, "Languages & folder expander collapsed by default");
+
+            if (!string.IsNullOrEmpty(output))
+            {
+                Directory.CreateDirectory(output);
+                w.Section("lang");
+                Genesis.Select(true);
+                w.RefreshTheme();
+                w.OpenSidePaneForTest("subtitles");
+                w.OpenSidePaneForTest("subtitles");
+                ShotWindow(w, output, "player-subtitles-genesis-ar");
+
+                w.OpenSidePaneForTest("tracks");
+                ShotWindow(w, output, "player-tracks-genesis-ar");
+
+                w.Section("lang");
+                w.OpenSidePaneForTest("subtitles");
+            }
+
+            var resetStyleBtn = Descendants<Button>(w.SidePaneForTest).Single(b => b.Content is TextBlock tb && tb.Text == "Reset subtitle style");
+            resetStyleBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("no", w.PrefsForTest.AssOverride, "Reset restores AssOverride");
+            Assert.Equal(1.0, w.PrefsForTest.SubtitleScale ?? 0, "Reset restores SubtitleScale");
+            Assert.Equal(100.0, w.PrefsForTest.SubtitlePosition ?? 0, "Reset restores SubtitlePosition");
+            Assert.True(!w.PrefsForTest.SubtitleBold, "Reset restores SubtitleBold");
+            Assert.Equal("", w.PrefsForTest.Color, "Reset clears Color");
+            Assert.Equal("", w.PrefsForTest.Background, "Reset clears Background");
         }
         finally
         {

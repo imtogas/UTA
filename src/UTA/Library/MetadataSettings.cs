@@ -111,7 +111,7 @@ internal sealed partial class Hub
             "Optional. Open API settings in your TMDB account, request API access, then copy the API Read Access Token. Kitsu and TVmaze work without a token."));
         var token=new PasswordBox{Width=250,Padding=new(9),Margin=new(5),FlowDirection=FlowDirection.LeftToRight};
         token.ToolTip="TMDB API Read Access Token";
-        var remember=new CheckBox{Content=L("حفظ مشفر في حساب Windows الحالي","Save encrypted for this Windows account"),IsChecked=tokenStore.Stored,Margin=new(8)};
+        var remember=new CheckBox{Content=L("حفظ مشفر في حساب Windows الحالي","Save encrypted for this Windows account"),IsChecked=tokenStore.Stored,Style=(Style)Owner.FindResource("PreferenceSwitch"),Margin=new(4,6,4,6)};
         Row(token,Btn(L("استخدام الرمز","Use token"),()=>{
             var value=token.Password.Trim();
             if(value=="")return;

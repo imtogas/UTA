@@ -128,6 +128,11 @@ internal sealed class PlayerPrefs
     public string Color {get;set;}="";
     public string Outline {get;set;}="";
     public string Background {get;set;}="";
+    public string AssOverride {get;set;}="no";
+    public bool SubtitleBold {get;set;}
+    public string NormalizedAssOverride()=>AssOverride is "yes" or "force" or "strip"?AssOverride:"no";
+    public static double ClampSubtitleScale(double value)=>Math.Round(Math.Clamp(value,.5,3),2);
+    public static double ClampSubtitlePosition(double value)=>Math.Round(Math.Clamp(value,0,150));
     public string Hardware {get;set;}="auto-safe";
     public Dictionary<string,Picture> Pictures {get;set;}=new();
     public Picture For(string category)
