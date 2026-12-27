@@ -93,6 +93,7 @@ internal sealed partial class Hub
     internal void OpenSettingsGroup(int group,int subTab=0){settingsGroup=group;playerSettingsTab=subTab;Open("sources");}
     void MetadataControls()
     {
+        int start=body.Children.Count;
         metadataSectionState=T("",14,mint);
         body.Children.Add(metadataSectionState);
         MetadataStatus();metadataPulse.Start();
@@ -106,6 +107,7 @@ internal sealed partial class Hub
         Button missing=null!;
         missing=OutlinedAction("image",L("جلب الأغلفة الناقصة فقط","Fetch missing posters"),()=>RefreshPosters(missing));
         Row(missing,IconAction("arrows-clockwise",L("تحديث معلومات المكتبة بالكامل","Refresh all metadata"),()=>RefreshMetadata(shows.Values.Where(a=>a.Any(Metadata.Eligible)).Select(a=>a[0].Show))));
+        GroupOptions(start);start=body.Children.Count;
         Say("TMDB",18,"#FFFFFF");
         Say(L("الرمز اختياري. افتح إعدادات API في حساب TMDB، اطلب وصول API وانسخ API Read Access Token. يعمل Kitsu وTVmaze دون رمز.",
             "Optional. Open API settings in your TMDB account, request API access, then copy the API Read Access Token. Kitsu and TVmaze work without a token."));
@@ -128,6 +130,7 @@ internal sealed partial class Hub
             tokenStore.Forget();Metadata.Token="";token.Clear();credentialMessage=L("تم حذف الرمز","Token removed");Render();
         }));
         Say(credentialMessage??(Metadata.Token==""?L("لا يوجد رمز","No token set"):tokenStore.Stored?L("الرمز محفوظ مشفرًا","Token saved encrypted"):L("الرمز متاح للجلسة","Token set for this session")));
+        GroupOptions(start);
         Credits();
     }
 }

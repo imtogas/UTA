@@ -41,11 +41,10 @@ public partial class PlayerWindow
             Shell.Children.Remove(Transport);
             Shell.Children.Remove(Alerts);
             Stage.Children.Remove(Side);
-            var header=Ui.Glass.Panel(TopBar,new(0));
+            var header=new Border{Child=TopBar};
             var footer=new StackPanel{Children={Alerts,Transport}};
             var panel=Ui.Glass.Panel(Side,new(3));
             Side.Background=Brushes.Transparent;Side.BorderThickness=new(0);
-            FileTitle.FontSize=17;FileTitle.FontWeight=FontWeights.SemiBold;FileTitle.Foreground=Brushes.White;
             upper=Layer(header);lower=Layer(footer);drawer=Layer(panel);
             footer.SizeChanged+=FooterSize;
             LayoutChrome();
@@ -63,8 +62,7 @@ public partial class PlayerWindow
                 Shell.Children.Remove(layer);
             }
             upper=lower=drawer=null;
-            Side.Background=Ui.Glass.Surface;Side.BorderThickness=new(1,0,0,0);
-            FileTitle.FontSize=13;FileTitle.FontWeight=FontWeights.Normal;FileTitle.Foreground=Brush("#BBC6D6");
+            Ui.Glass.Style(Side,18);
             // The library spans all four rows and must remain above the restored player.
             int index=Shell.Children.IndexOf(Stage);
             Shell.Children.Insert(index,TopBar);
@@ -72,7 +70,7 @@ public partial class PlayerWindow
             Shell.Children.Insert(index+3,Transport);
             Stage.Children.Add(Side);
         }
-        FileTitle.Text=NowPlaying(state?.Path);
+        SetMiniControls();
     }
 
     void FooterSize(object sender,SizeChangedEventArgs e)=>LayoutChrome();
@@ -81,14 +79,14 @@ public partial class PlayerWindow
     {
         if(upper==null||lower==null||drawer==null||Shell.ActualWidth<=0)return;
         double width=Shell.ActualWidth,height=Shell.ActualHeight;
-        double topWidth=Math.Min(1600,width-32),barWidth=Math.Min(1120,width-12);
+        double barWidth=Math.Min(1440,Math.Max(width*.76,Math.Min(780,width-12)));
         double y=Math.Max(88,height-Math.Max(90,lower.Child.RenderSize.Height)-14);
         void Place(Popup popup,double x,double top,double w)
         {
             ((FrameworkElement)popup.Child).Width=Math.Max(1,w);
             popup.HorizontalOffset=x;popup.VerticalOffset=top;
         }
-        Place(upper,(width-topWidth)/2,14,topWidth);
+        Place(upper,0,0,width);
         Place(lower,(width-barWidth)/2,y,barWidth);
         Place(drawer,prefs.Arabic?16:width-Side.Width-24,90,Side.Width+8);
         ((FrameworkElement)drawer.Child).Height=Math.Max(90,y-98);
@@ -104,15 +102,30 @@ public partial class PlayerWindow
         drawer.IsOpen=active&&Side.Visibility==Visibility.Visible;
     }
 
-    string NowPlaying(string? path)
+    internal void SetPlayingTitle(string? path)
     {
-        if(string.IsNullOrWhiteSpace(path))return L("المشغّل","Player");
-        if(!floating)return Path.GetFileName(path);
+        EpisodeCaption.Visibility=Visibility.Collapsed;
+        FileTitle.ToolTip=null;
+        if(string.IsNullOrWhiteSpace(path)){FileTitle.Text=L("المشغّل","Player");return;}
+        FileTitle.ToolTip=Path.GetFileName(path);
+        FileTitle.Text=Path.GetFileNameWithoutExtension(path);
+        Library.MediaName name;
         if(currentPlan is {} plan && plan.Files.TryGetValue(path,out var file))
         {
-            var title=plan.Work.Title!=""?plan.Work.Title:plan.Work.Data?.Title??Library.MediaName.Display(file.Name.Title);
-            return file.Name.Episode>0?title+"    ·    "+file.Name.Slot:title;
+            name=file.Name;
+            FileTitle.Text=plan.Work.Title!=""?plan.Work.Title:plan.Work.Data?.Title??Library.MediaName.Display(name.Title);
         }
-        return Path.GetFileNameWithoutExtension(path);
+        else
+        {
+            if(!Path.IsPathFullyQualified(path))return;
+            try{name=Library.MediaName.Parse(path,category);}
+            catch(Exception ex) when(ex is ArgumentException or IOException or NotSupportedException){return;}
+            if(name.Episode<=0||string.IsNullOrWhiteSpace(name.Title))return;
+            FileTitle.Text=Library.MediaName.Display(name.Title);
+        }
+        if(name.Episode<=0)return;
+        EpisodeCaption.Visibility=Visibility.Visible;
+        EpisodeTitle.Text=name.Season>1||name.Part!=""||name.End>name.Episode?name.Slot:
+            L($"الحلقة {name.Episode}",$"Episode {name.Episode}");
     }
 }

@@ -79,6 +79,22 @@ public partial class PlayerWindow
         return panel;
     }
 
+    // Use confirmed MPV state, including key bindings and changes from either picker.
+    void TrackFeedback(Playback? before,Playback current)
+    {
+        if(before?.Sub!=current.Sub)HighlightActivePane();
+        if(before==null||current.Path.Length==0||before.Path!=current.Path||before.Index!=current.Index||details==null)return;
+        void Changed(string title,Track[] tracks,int id,string icon="closed-captioning")
+        {
+            var label=id<=0?L("إيقاف","Off"):Array.Find(tracks,t=>t.Id==id)?.Label;
+            if(!string.IsNullOrWhiteSpace(label))Feedback(title+"  ·  "+label,icon);
+        }
+        if(before.Sub!=current.Sub)Changed(L("الترجمة","Subtitles"),details.Subs,current.Sub);
+        else if(before.Secondary!=current.Secondary)Changed(L("ترجمة ثانية","Secondary subtitles"),details.Subs,current.Secondary);
+        else if(before.Audio!=current.Audio)Changed(L("الصوت","Audio"),details.Audio,current.Audio,"speaker-high");
+        else if(before.Muted!=current.Muted)VolumeHud();
+    }
+
     internal Border HudPanel(string icon,string text,double? level=null)
     {
         var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
@@ -92,7 +108,8 @@ public partial class PlayerWindow
             row.Children.Add(meter);
         }
         row.Children.Add(new TextBlock{Text=text,Foreground=Brushes.White,Margin=new(11,0,0,0),
-            FontSize=16,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+            TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=Math.Clamp(Shell.ActualWidth-(level==null?100:220),56,460),
+            FontSize=15,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
         return Glass.Panel(row,new(17,10,17,10),24);
     }
     void Feedback(string text,string icon="sparkle",double? level=null,bool hold=false)
@@ -107,16 +124,40 @@ public partial class PlayerWindow
         var panel=HudPanel(icon,text,level);
         panel.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
         hudPopup.HorizontalOffset=Math.Max(0,(Shell.ActualWidth-panel.DesiredSize.Width)/2);
-        hudPopup.VerticalOffset=mini?8:Math.Min(108,Shell.ActualHeight*.2);
+        hudPopup.VerticalOffset=mini?8:floating?94:72;
         hudPopup.Child=panel;
         holdingHud=hold;
-        hudUntil=Environment.TickCount64+900;
-        if(!hudPopup.IsOpen){hudPopup.IsOpen=true;Reveal(panel);}
+        hudUntil=Environment.TickCount64+(level==null?1650:950);
+        bool expand=!hudPopup.IsOpen||hidingHud;
+        hidingHud=false;
+        hudPopup.IsOpen=true;
+        if(expand&&MotionAllowed)Pulse(panel,true);
+    }
+    bool hidingHud;
+    void ExpireHud()
+    {
+        if(hidingHud)return;
+        if(!MotionAllowed||hudPopup?.Child is not Border panel){HideHud();return;}
+        hidingHud=true;
+        Pulse(panel,false,()=>{if(hudPopup?.Child==panel)HideHud();});
+    }
+    static void Pulse(Border panel,bool open,Action? done=null)
+    {
+        var scale=new ScaleTransform();
+        panel.RenderTransformOrigin=new(.5,0);
+        panel.RenderTransform=scale;
+        var duration=TimeSpan.FromMilliseconds(open?175:125);
+        var motion=new System.Windows.Media.Animation.DoubleAnimation(open ? .68 : 1,open?1:.78,duration)
+            {EasingFunction=new System.Windows.Media.Animation.CubicEase()};
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,motion);
+        var fade=new System.Windows.Media.Animation.DoubleAnimation(open?0:1,open?1:0,duration);
+        if(done!=null)fade.Completed+=(_,_)=>done();
+        panel.BeginAnimation(OpacityProperty,fade);
     }
     void HideHud()
     {
-        holdingHud=false;
+        holdingHud=hidingHud=false;
         if(hudPopup!=null)hudPopup.IsOpen=false;
     }
-    void DismissOverlays(){CloseQuick();HideHud();}
+    void DismissOverlays(){if(headerMenu!=null)headerMenu.IsOpen=false;CloseQuick();HideHud();}
 }

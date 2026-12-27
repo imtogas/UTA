@@ -35,7 +35,7 @@ internal static class Metadata
 {
     static readonly HttpClient http=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=12*1024*1024};
     public static volatile string Token=Environment.GetEnvironmentVariable("TMDB_READ_TOKEN")??"";
-    internal static string ActiveTitle="";
+    internal static string ActiveTitle="",ActiveShow="";
     static readonly SemaphoreSlim work=new(1,1);
     const string Maze="https://api.tvmaze.com", Tmdb="https://api.themoviedb.org/3";
     const string Kitsu="https://kitsu.app/api/edge/anime";
@@ -348,6 +348,7 @@ internal static class Metadata
             var saved=db.For(asset.Show);
             string title=saved.Title!=""?saved.Title:MediaName.Display(asset.Name.Title);
             ActiveTitle=title;
+            Volatile.Write(ref ActiveShow,asset.Show);
             try{
                 if(saved.PosterOnly && saved.PosterUrl!="")
                 {
@@ -391,7 +392,7 @@ internal static class Metadata
             }
             return true;
         }
-        finally{ActiveTitle="";work.Release();}
+        finally{Volatile.Write(ref ActiveShow,"");ActiveTitle="";work.Release();}
     }
     internal static bool MatchesTitle(MatchOption candidate,string normal,int year)=>
         normal.Length>=2 && (year==0||candidate.Year==year.ToString()) &&

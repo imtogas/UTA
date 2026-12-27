@@ -46,6 +46,8 @@ public partial class PlayerWindow : Window
         app.ThemeMode=ThemeMode.Dark;
 #pragma warning restore WPF0001
         var window = new PlayerWindow(args);
+        // Automatic ToolTips are created outside the visual tree in the player process.
+        app.Resources[typeof(ToolTip)]=window.FindResource("GlassTip");
         if(args.Length==0 && window.prefs.StartInTray)
         {
             // Do not create an invisible HWND and then reparent the native video host on restore.
@@ -74,16 +76,20 @@ public partial class PlayerWindow : Window
         RefreshTheme();
         Landing.IsVisibleChanged+=(_,_)=>{if(Landing.IsVisible)Reveal(Welcome);};
         Title=AppInfo.Name+" Player";
-        if(AppInfo.IsRelease&&DevLabel.Parent is FrameworkElement badge)badge.Visibility=Visibility.Collapsed;
         if(check){ ShowActivated=false; ShowInTaskbar=false; WindowStartupLocation=WindowStartupLocation.Manual; Left=100; Top=100; Opacity=0; IsHitTestVisible=false; }
-        // Clip the native video behind the bars. Changing mpv's drawable size
-        // on every pointer movement would refit both the film and its subtitles.
+        // Playback overlays leave the native surface untouched. In mini mode the
+        // viewport clips the inline bars without resizing MPV as controls disappear.
         var viewport=new Forms.Panel { BackColor=System.Drawing.Color.Black,TabStop=false };
         viewport.Controls.Add(surface);
         Host.Child=viewport;
         void FitVideo()
         {
             if(!Host.IsVisible || viewport.ClientSize.IsEmpty)return;
+            if(Credits.Visibility==Visibility.Visible)
+            {
+                surface.SetBounds(0,0,viewport.ClientSize.Width,viewport.ClientSize.Height);
+                return;
+            }
             var scale=VisualTreeHelper.GetDpi(Shell).DpiScaleY;
             int top=(int)Math.Round(Host.TranslatePoint(new Point(),Shell).Y*scale);
             int height=(int)Math.Round(Shell.ActualHeight*scale);
@@ -91,6 +97,7 @@ public partial class PlayerWindow : Window
         }
         viewport.ClientSizeChanged+=(_,_)=>FitVideo();
         Host.SizeChanged+=(_,_)=>FitVideo();
+        Screen.SizeChanged+=(_,_)=>{if(Credits.Visibility==Visibility.Visible)FitCredits();};
         Host.IsVisibleChanged+=(_,_)=>FitVideo();
         Shell.SizeChanged+=(_,_)=>FitVideo();
         surface.DragEnter+=(_,e)=>{ if(e.Data?.GetDataPresent(Forms.DataFormats.FileDrop)==true)e.Effect=Forms.DragDropEffects.Copy; };
@@ -182,7 +189,7 @@ public partial class PlayerWindow : Window
         Landing.Visibility=Visibility.Collapsed;
         if(engine!=null)return;
         videoActive=true;
-        if(full)FloatChrome(true);
+        FloatChrome(true);
         Host.UpdateLayout();
         customKeys.Clear();
         string bindings=Path.Combine(folder,"input.conf");
@@ -233,7 +240,7 @@ public partial class PlayerWindow : Window
     void Tick()
     {
         long now=Environment.TickCount64;
-        if(!holdingHud&&now>=hudUntil&&hudPopup?.IsOpen==true)HideHud();
+        if(!holdingHud&&now>=hudUntil&&hudPopup?.IsOpen==true)ExpireHud();
         if(now>=noticeUntil)
         {
             Notice.Visibility=Visibility.Collapsed;
@@ -258,7 +265,7 @@ public partial class PlayerWindow : Window
     {
         if(motion)Wake();
         if(!inside)surface.HidePointer(false);
-        if(QuickVisible || pane!="" || dragging || volume.IsMouseCaptureWithin || state?.Paused!=false)return;
+        if(HeaderMenuOpen || QuickVisible || pane!="" || dragging || volume.IsMouseCaptureWithin || state?.Paused!=false)return;
         if(inside && (now-moved<=2600 || TopBar.IsMouseOver || Transport.IsMouseOver))return;
         HideControls(inside);
         if(inside&&IsActive)surface.HidePointer(true);
@@ -269,6 +276,7 @@ public partial class PlayerWindow : Window
         EndHoldSpeed();
         DrawChapterMarkers([],0);
         EpisodeActions.Visibility=Visibility.Collapsed;
+        CloseCredits();
         opening=false;
         if(mini) Mini();
         if(full) Full();
@@ -276,9 +284,10 @@ public partial class PlayerWindow : Window
         FlushPicture();currentPlan=null;titlePicture=null;state=null;
         DismissOverlays();
         videoActive=false;
+        FloatChrome(false);
         Host.Visibility=Visibility.Collapsed;
         Landing.Visibility=Visibility.Visible;
-        FileTitle.Text=NowPlaying(null);
+        SetPlayingTitle(null);
         Wake();
         Last();
     }
@@ -327,9 +336,10 @@ public partial class PlayerWindow : Window
             foreach(var sub in pendingSubs) AddSub(sub);
             pendingSubs.Clear();
             if (Host.Visibility!=Visibility.Visible) { Host.Visibility=Visibility.Visible; Landing.Visibility=Visibility.Collapsed; }
-            if(old?.Path!=s.Path)FileTitle.Text=NowPlaying(s.Path);
+            if(old?.Path!=s.Path)SetPlayingTitle(s.Path);
         }
         else if(!opening && old?.Path is {Length:>0}) Idle();
+        TrackFeedback(old,s);
         ShowEpisodeActions(s);
         syncing=true;
         try
@@ -367,6 +377,12 @@ public partial class PlayerWindow : Window
         if (state?.Path is {Length:>0}) engine?.Cmd("cycle","pause");
         else if(details?.Paths is {Length:>0} paths) Play(new(paths,category));
         else Choose();
+    }
+    internal bool TryVolumeArrow(string key)
+    {
+        if(key is not ("UP" or "DOWN") || customKeys.Contains(key))return false;
+        AdjustVolume(key=="UP"?4:-4);
+        return true;
     }
     void AdjustVolume(int by)
     {
@@ -510,8 +526,8 @@ public partial class PlayerWindow : Window
     }
     void RestoreSize()
     {
-        FloatChrome(false);
         mini=full=false;
+        FloatChrome(VideoActive&&!ending);
         MinWidth=750;MinHeight=465;ResizeMode=ResizeMode.CanResize;
         if(prior==WindowState.Maximized)WindowState=prior;
         Left=restore.Left;Top=restore.Top;Width=restore.Width;Height=restore.Height;
@@ -524,6 +540,8 @@ public partial class PlayerWindow : Window
         {
             if(state?.Path is not {Length:>0})return;
             HideSide();
+            CloseCredits();
+            FloatChrome(false);
             prior=WindowState;priorTop=Topmost;
             WindowState=WindowState.Normal;
             restore=new(Left,Top,Width,Height);
@@ -560,7 +578,7 @@ public partial class PlayerWindow : Window
             !customKeys.Any(k=>k.Equals("Ctrl+j",StringComparison.OrdinalIgnoreCase)))
         {
             var next=ActivePicture.NextAnimeQuality();
-            SelectQuality(next);Feedback(next);
+            SelectQuality(next);
             if(pane is "image" or "basic-video" or "basic")DrawPane();
             return;
         }
@@ -608,6 +626,7 @@ public partial class PlayerWindow : Window
         if(mods.HasFlag(ModifierKeys.Shift)) k=key>=Key.A && key<=Key.Z?k.ToUpperInvariant():"Shift+"+k;
         if(mods.HasFlag(ModifierKeys.Control)) k="Ctrl+"+k;
         if(mods.HasFlag(ModifierKeys.Alt)) k="Alt+"+k;
+        if(TryVolumeArrow(k))return;
         if(k is "LEFT" or "RIGHT" && !customKeys.Contains(k))
         {
             JumpBy(k=="LEFT"?-5:5);

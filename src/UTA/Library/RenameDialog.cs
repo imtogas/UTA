@@ -9,7 +9,7 @@ internal sealed partial class Hub
     void RenameEpisodes(Asset[] title)
     {
         if(Owner.VideoActive){Notify(L("أغلق الفيديو أولًا","Close the video first"),true);return;}
-        if(RenameWindow(title).ShowDialog()==true){selected=null;Reload();}
+        if(Player.WorkspaceDialog.Present(RenameWindow(title))==true){selected=null;Reload();}
     }
     internal Window RenameWindow(Asset[] title)
     {
@@ -17,7 +17,7 @@ internal sealed partial class Hub
         var seasons=title.Where(EpisodeRename.Regular).Select(x=>(int?)x.Name.Season).Distinct().Order().Prepend(null).ToArray();
         var undo=db.Get<RenameUndo>(key);
         var win=new Window{Owner=Owner,Title=L("إعادة تسمية الحلقات","Rename Episodes"),Width=Math.Min(850,Owner.ActualWidth),
-            Height=Math.Min(690,Owner.ActualHeight),MinWidth=480,MinHeight=420,Background=B(navy),Foreground=Brushes.White,
+            Height=Math.Min(690,Owner.ActualHeight),MinWidth=480,MinHeight=420,Background=Ui.Glass.Popup,Foreground=Brushes.White,
             FontFamily=Owner.FontFamily,FlowDirection=body.FlowDirection,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         foreach(var type in new[]{typeof(Button),typeof(TextBox),typeof(ComboBox)})
             if(Owner.TryFindResource(type) is Style style)win.Resources[type]=style;
@@ -48,7 +48,7 @@ internal sealed partial class Hub
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         DockAt(actions,Dock.Bottom);
         var status=T("",13,mint);DockAt(status,Dock.Bottom);
-        var list=new ListBox{AllowDrop=true,Background=B(navy),Foreground=Brushes.White,BorderThickness=new(0),
+        var list=new ListBox{AllowDrop=true,Background=Brushes.Transparent,Foreground=Brushes.White,BorderThickness=new(0),
             HorizontalContentAlignment=HorizontalAlignment.Stretch,FlowDirection=FlowDirection.LeftToRight};
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
         frame.Children.Add(list);

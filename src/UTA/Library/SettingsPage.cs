@@ -11,6 +11,44 @@ internal sealed partial class Hub
     int playerSettingsTab;
     (int,bool)? builtSettingsRail;
     internal int SettingsSectionCount=>settingsRail.Children.Count;
+
+    void OptionField(string caption,FrameworkElement input)
+    {
+        var row=new DockPanel{Margin=new(4,3,4,3)};
+        DockPanel.SetDock(input,Dock.Right);
+        row.Children.Add(input);
+        var label=T(caption,15,"#E4E9F1");
+        label.VerticalAlignment=VerticalAlignment.Center;
+        label.TextWrapping=TextWrapping.Wrap;
+        row.Children.Add(label);
+        body.Children.Add(row);
+    }
+
+    // Wrap a complete group after composition so shared Row/Toggle builders keep their targets.
+    void GroupOptions(int start)
+    {
+        var items=body.Children;
+        if(start>=items.Count)return;
+        var content=new StackPanel();
+        var fields=items.Cast<UIElement>().Skip(start).ToArray();
+        items.RemoveRange(start,fields.Length);
+        foreach(var field in fields)content.Children.Add(field);
+        items.Add(Glass.Group(content));
+    }
+
+    void FitSettingsRail()
+    {
+        bool compact=ActualWidth is >0 and <945&&!collapsed;
+        settingsRail.Width=compact?54:192;
+        foreach(Button link in settingsRail.Children)
+            if(link.Content is StackPanel row)
+            {
+                row.Children[1].Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+                link.HorizontalContentAlignment=compact?HorizontalAlignment.Center:HorizontalAlignment.Left;
+                link.Padding=compact?new(6,11,6,11):new(9,6,6,6);
+            }
+    }
+
     void SettingsPage()
     {
         body.MaxWidth=820;body.HorizontalAlignment=HorizontalAlignment.Stretch;
@@ -33,23 +71,35 @@ internal sealed partial class Hub
                 line.Children.Add(T(sections[i],13,active?mint:"#E5EAF1",active));
                 var link=Btn(line,()=>{if(settingsGroup==group){scroll.ScrollToTop();return;}Owner.Remember();settingsGroup=group;scroll.ScrollToTop();Render();});
                 link.Margin=new(3,2,3,2);
-                link.Background=active?B("#183A32"):Brushes.Transparent;
+                link.ToolTip=sections[i];
+                link.Background=active?Glass.Selected:Brushes.Transparent;
+                link.BorderBrush=active?B("#8AFF7392"):Brushes.Transparent;
+                link.BorderThickness=new(1);
                 link.HorizontalAlignment=HorizontalAlignment.Stretch;
                 link.HorizontalContentAlignment=HorizontalAlignment.Left;
                 link.Padding=new(9,3,6,3);
                 settingsRail.Children.Add(link);
             }
         }
-        Say(sections[settingsGroup],28,"#F2F3F5");
+        FitSettingsRail();
+        var header=new DockPanel{Margin=new(4,3,4,13)};
+        var symbol=new Border{Width=46,Height=46,CornerRadius=new(14),Background=Glass.Selected,
+            BorderBrush=Glass.Line,BorderThickness=new(1),Margin=new(4,0,6,0),VerticalAlignment=VerticalAlignment.Center,
+            Child=new PhIcon{Kind=icons[settingsGroup],Size=23,Foreground=B(mint),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center}};
+        DockPanel.SetDock(symbol,Dock.Left);header.Children.Add(symbol);
+        var heading=new StackPanel();
+        var title=T(sections[settingsGroup],26,"#FFFFFF",true);title.Margin=new(8,0,8,1);
+        heading.Children.Add(title);header.Children.Add(heading);
+        body.Children.Add(header);
         string[] notes=[
             L("تحكّم بما يحدث عند تسجيل الدخول وإغلاق النافذة.","Choose how UTA opens and runs in the background."),
-            L("اختر اللغة وحجم البطاقات وشكل القائمة.","Choose the language, navigation and poster size."),"",
+            L("اختر اللغة وحجم البطاقات وشكل القائمة.","Choose the language, navigation and poster size."),L("إدارة مكتبة الوسائط الشخصية دون نقل ملفاتك.","Manage your personal media library."),
             L("تحكّم بالمصادر المتصلة والبوسترات المحفوظة.","Manage online providers and cached artwork."),
             L("إعدادات التشغيل وجودة الصورة والصوت والترجمة.","Control playback, picture quality, audio and subtitles."),
             L("أدوات التصوير واختصارات لوحة المفاتيح.","Capture controls and keyboard shortcuts."),
             L("النسخ الاحتياطي وإعدادات MPV المتقدمة.","Backups and advanced MPV options.")];
-        if(notes[settingsGroup]!="")Say(notes[settingsGroup]);
-        body.Children.Add(new Border{Height=1,Background=B("#303238"),Margin=new(8,12,8,12)});
+        heading.Children.Add(T(notes[settingsGroup],14,muted));
+        int start=body.Children.Count;
         switch(settingsGroup)
         {
             case 0:
@@ -66,7 +116,7 @@ internal sealed partial class Hub
                 var landing=new ComboBox{ItemsSource=new[]{Label("home"),Label("library"),L("المشغّل","Player")},
                     SelectedIndex=Math.Max(0,Array.IndexOf(startPages,Owner.StartupPage)),Width=160,Margin=new(6)};
                 landing.SelectionChanged+=(_,_)=>{if(landing.SelectedIndex>=0)Owner.StartupPage=startPages[landing.SelectedIndex];};
-                Row(T(L("صفحة البدء","Startup page")),landing);
+                OptionField(L("صفحة البدء","Startup page"),landing);
                 SettingsGroup(L("شريط النظام والخلفية","System tray & background"),Owner.StartInTray||Owner.MinimizeToTray||Owner.CloseToTray,p=>{
                     Toggle(L("البدء في شريط النظام","Start minimized to System Tray"),Owner.StartInTray,b=>Owner.StartInTray=b,p);
                     Toggle(L("التصغير إلى شريط النظام","Minimize to tray"),Owner.MinimizeToTray,b=>Owner.MinimizeToTray=b,p);
@@ -77,13 +127,15 @@ internal sealed partial class Hub
                     Toggle(L("تفعيل الإعادة الفورية تلقائيًا","Automatically enable Instant Replay"),Owner.AutoEnableReplay,b=>Owner.AutoEnableReplay=b,p);
                     p.Children.Add(T(L("يتبع الحفظ الذكي إعداد التصوير المحفوظ. تفعيل الإعادة عند البدء لا يبدأ تسجيلًا مستمرًا، وتعطيله يبقي إعداد الإعادة الحالي.","Smart Save follows your saved capture settings. Replay starts with the engine without continuous recording. Leave it off to keep your existing replay setting."),13,muted));
                 });
+                GroupOptions(start);start=body.Children.Count;
                 Say(L("سلوك المكتبة","Library behavior"),16,"#F2F3F5");
                 Toggle(L("تعليق الفهرسة أثناء اللعب","Pause library scanning while gaming"),o.PauseWhileGaming,b=>{o.PauseWhileGaming=b;db.Put("main",o);});
                 Toggle(L("إخفاء تفاصيل الحلقات التي لم أشاهدها","Hide spoilers"),o.HideSpoilers,b=>{o.HideSpoilers=b;db.Put("main",o);});
                 Toggle(L("إخفاء صور الحلقات غير المشاهدة","Hide unwatched episode images"),o.HideEpisodeImages,b=>{o.HideEpisodeImages=b;db.Put("main",o);});
                 var points=new ComboBox{ItemsSource=new[]{50,70,80,90,95,100},Text=o.Threshold.ToString(),IsEditable=true,Width=80,Margin=new(6)};
                 points.LostKeyboardFocus+=(_,_)=>{if(int.TryParse(points.Text,out int i)&&i>=50&&i<=100){o.Threshold=i;db.Put("main",o);}};
-                Row(T(L("نسبة اكتمال المشاهدة","Watched threshold")+" %"),points);
+                OptionField(L("نسبة اكتمال المشاهدة","Watched threshold")+" %",points);
+                GroupOptions(start);
                 if(Owner.CanUpdate||!AppInfo.IsRelease)UpdateSettings();
                 break;
             case 1:
@@ -92,13 +144,15 @@ internal sealed partial class Hub
                     IconAction("rows",L("طي القائمة الجانبية أو توسيعها","Toggle sidebar"),()=>{collapsed=!collapsed;Render();}));
                 var sizes=new ComboBox{ItemsSource=new[]{115,150,180},SelectedItem=Owner.PosterWidth,MinWidth=110,Margin=new(6)};
                 sizes.SelectionChanged+=(_,_)=>{if(sizes.SelectedItem is int size)Owner.PosterWidth=size;};
-                Row(T(L("عرض البوستر","Poster width")),sizes);
+                OptionField(L("عرض البوستر","Poster width"),sizes);
                 HomeOrderControls();
+                GroupOptions(start);
                 break;
             case 2: Sources();break;
             case 3: MetadataControls();break;
             case 4:
-                var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new(6,0,6,10)};
+                var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};
+                tabs.SizeChanged+=(_,_)=>tabs.Columns=tabs.ActualWidth<424?1:3;
                 (string Icon,string Label)[] subTabs=[
                     ("play",L("التشغيل","Playback")),
                     ("sparkle",L("جودة الفيديو","Video quality")),
@@ -113,8 +167,8 @@ internal sealed partial class Hub
                     content.Children.Add(new PhIcon{Kind=subTabs[t].Icon,Size=16,Foreground=B(on?mint:muted),VerticalAlignment=VerticalAlignment.Center});
                     content.Children.Add(new TextBlock{Text=subTabs[t].Label,Margin=new(7,0,0,0),FontSize=13,FontWeight=on?FontWeights.SemiBold:FontWeights.Normal,Foreground=B(on?mint:"#E5EAF1"),VerticalAlignment=VerticalAlignment.Center});
                     var tabBtn=Btn(content,()=>{if(playerSettingsTab==tabIndex)return;playerSettingsTab=tabIndex;Render();});
-                    tabBtn.Background=B(on?"#183A32":"#22252B");
-                    tabBtn.BorderBrush=B(on?mint:"#343942");
+                    tabBtn.Background=on?Glass.Selected:Brushes.Transparent;
+                    tabBtn.BorderBrush=on?B("#90FF7593"):Brushes.Transparent;
                     tabBtn.BorderThickness=new(1);
                     tabBtn.Margin=new(3,2,3,2);
                     tabBtn.Padding=new(10,8,10,8);
@@ -122,7 +176,8 @@ internal sealed partial class Hub
                     tabBtn.HorizontalContentAlignment=HorizontalAlignment.Center;
                     tabs.Children.Add(tabBtn);
                 }
-                body.Children.Add(tabs);
+                var strip=Glass.Panel(tabs,new(3),15);
+                strip.Margin=new(4,0,4,9);body.Children.Add(strip);
                 if(playerSettingsTab==0)Media("basic-playback");
                 else if(playerSettingsTab==1)Media("basic-video");
                 else
@@ -140,11 +195,13 @@ internal sealed partial class Hub
                         catch(Exception ex) when(ex is System.ComponentModel.Win32Exception or InvalidOperationException) { status.Text=ex.Message; }
                     }),
                     IconAction("keyboard",L("اختصارات التصوير","Capture hotkeys"),()=>Access("hotkeys")));
+                GroupOptions(start);
                 var keysPanel=new StackPanel();
                 keysPanel.Children.Add(T(L("اختصارات المشغّل والمكتبة","Player & Library shortcuts"),16,"#F2F3F5",true));
                 (string Key,string Desc)[] shortcuts=[
                     ("Space",L("تشغيل / إيقاف مؤقت (أو اضغط مطوّلًا للتسريع 2×)","Play / pause (or hold for 2× speed)")),
                     ("←  /  →",L("رجوع أو تقديم 5 ثوانٍ","Seek ±5 seconds")),
+                    ("↑  /  ↓",L("رفع أو خفض الصوت 4٪","Volume ±4%")),
                     ("F  /  Esc",L("ملء الشاشة / خروج","Fullscreen / exit")),
                     ("S",L("التقاط صورة ونسخها للحافظة","Screenshot & copy to clipboard")),
                     ("Ctrl + / − / 0",L("تكبير أو تصغير أو إعادة حجم الترجمة","Resize or reset subtitles")),
@@ -178,15 +235,15 @@ internal sealed partial class Hub
                 break;
             case 6:
                 BackupSettings();
-                body.Children.Add(new Border{Height=1,Background=B("#303238"),Margin=new(8,16,8,12)});
+                GroupOptions(start);
                 Say(L("خيارات المشغّل المتقدمة","Advanced player options"),18,"#F2F3F5");
                 Media("advanced");
                 break;
         }
         void Media(string part)
         {
-            var controls=new StackPanel{HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new(7,4,7,16)};
-            body.Children.Add(controls);
+            var controls=new StackPanel{HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new(3,0,3,3)};
+            body.Children.Add(Glass.Group(controls));
             Owner.EmbedSettings(controls,part);
         }
     }
@@ -211,7 +268,7 @@ internal sealed partial class Hub
             try{apply(toggle.IsChecked==true);}
             catch(Exception ex){toggle.IsChecked=value;Player.WorkspaceDialog.Show(Owner,ex.Message,arabic(),false);}
         };
-        var row=new Border{Child=toggle,Background=B("#1C1F24"),Padding=new(6,1,6,1),CornerRadius=new(8),Margin=new(6,2,6,2)};
+        var row=new Border{Child=toggle,Background=Brushes.Transparent,Margin=new(0,1,0,1)};
         (target??body).Children.Add(row);
     }
 }

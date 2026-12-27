@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using UTA.Ui;
@@ -46,7 +47,7 @@ public partial class PlayerWindow
                 Background=Brush("#D8E6ED"),
                 Opacity=0.72
             };
-            Canvas.SetLeft(mark,Math.Round(fraction*width)-1);
+            Canvas.SetLeft(mark,Math.Round(6+fraction*(width-12))-1);
             Canvas.SetTop(mark,1);
             ChapterMarkers.Children.Add(mark);
         }
@@ -68,7 +69,7 @@ public partial class PlayerWindow
         return found;
     }
 
-    static BitmapSource? PreviewFrame(string path,double seconds)
+    internal static BitmapSource? PreviewFrame(string path,double seconds)
     {
         if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!File.Exists(path))return null;
         if(new DriveInfo(Path.GetPathRoot(path)!).DriveType!=DriveType.Fixed)return null;
@@ -85,44 +86,75 @@ public partial class PlayerWindow
         closeSeekStamp();
         recentFrames.Clear();
     }
+    internal static Border SeekCard(out Border picture,out TextBlock label,out TextBlock chapterLabel)
+    {
+        picture=new Border{Height=126,CornerRadius=new(9),Visibility=Visibility.Collapsed,Margin=new(0,0,0,5),
+            Background=Glass.Inset,Child=new PhIcon{Kind="film-strip",Size=22,Foreground=Brush("#B9AFBF"),
+                HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+        label=new TextBlock{FontFamily=new("Consolas"),Foreground=Brush("#FFFFFF"),FontSize=15,
+            FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center,FlowDirection=FlowDirection.LeftToRight};
+        chapterLabel=new TextBlock{Foreground=Brush("#E6D9E3"),FontSize=12,TextWrapping=TextWrapping.NoWrap,
+            Margin=new(9,0,0,0),VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Right,
+            TextTrimming=TextTrimming.CharacterEllipsis,Visibility=Visibility.Collapsed};
+        var clock=new StackPanel{Orientation=Orientation.Horizontal,FlowDirection=FlowDirection.LeftToRight};
+        clock.Children.Add(new PhIcon{Kind="play",Size=13,Foreground=Brush("#FF7392"),Margin=new(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
+        clock.Children.Add(label);
+        var caption=new DockPanel{Height=28,Margin=new(6,0,6,0),FlowDirection=FlowDirection.LeftToRight};
+        caption.Children.Add(clock);
+        caption.Children.Add(chapterLabel);
+        return new Border{Width=236,Child=new StackPanel{Children={picture,caption}},Background=Glass.Popup,
+            BorderBrush=Glass.Rim,BorderThickness=new(1),Padding=new(5),CornerRadius=new(14)};
+    }
+
+    // WPF's Relative placement tries other corners when a child HWND changes size.
+    // Supply just one position, relative to the top of the seek hit area.
+    internal static Popup SeekPopup(Slider seek,Border card)=>new(){
+        Child=card,PlacementTarget=seek,Placement=PlacementMode.Custom,StaysOpen=true,
+        AllowsTransparency=true,PopupAnimation=PopupAnimation.None,IsHitTestVisible=false,Focusable=false,
+        FlowDirection=FlowDirection.LeftToRight,
+        CustomPopupPlacementCallback=static (size,target,_)=>[
+            new CustomPopupPlacement(new Point(0,-size.Height-target.Height*.25),PopupPrimaryAxis.Horizontal)]
+    };
+
+    internal static void PositionSeekPopup(Popup stamp,double x,double width)
+    {
+        var card=(Border)stamp.Child;
+        double left=Math.Clamp(x-card.Width/2,0,Math.Max(0,width-card.Width));
+        if(stamp.HorizontalOffset!=left)stamp.HorizontalOffset=left;
+    }
+
     void ConfigureSeek()
     {
-        var stamp=new ToolTip{PlacementTarget=Seek,Placement=PlacementMode.Relative,VerticalOffset=-38,StaysOpen=true,
-            Background=Brush("#10171E"),BorderBrush=Brush("#374650"),Padding=new(5)};
-        var picture=new Image{Width=224,Height=126,Visibility=Visibility.Collapsed,Stretch=System.Windows.Media.Stretch.Uniform};
-        var label=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,Foreground=Brush("#76EBC2"),FontSize=14,
-            Margin=new(5,3,5,2),FontWeight=FontWeights.SemiBold,FlowDirection=FlowDirection.LeftToRight};
-        var chapterLabel=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,Foreground=Brush("#ADB2BD"),FontSize=12,
-            Margin=new(5,0,5,2),MaxWidth=224,TextTrimming=TextTrimming.CharacterEllipsis,Visibility=Visibility.Collapsed};
-        stamp.Content=new StackPanel{Children={picture,label,chapterLabel}};
+        var card=SeekCard(out var picture,out var label,out var chapterLabel);
+        var stamp=SeekPopup(Seek,card);
         ChapterMarkers.SizeChanged+=(_,_)=>DrawChapterMarkers(drawnChapters,drawnDuration);
         var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(185)};
         int version=0;
         bool busy=false;
-        double target=0,x=0;
+        int target=-1;
+        bool showFrames=false;
         string file="";
-        void ClearPicture()
+        void ResetPicture()
         {
-            version++;delay.Stop();picture.Source=null;picture.Visibility=Visibility.Collapsed;
-            stamp.VerticalOffset=-38;
-            target=-1;
-        }
-        void Position()
-        {
-            bool hasChapter=chapterLabel.Visibility==Visibility.Visible;
-            double half=picture.Source==null?(hasChapter?72:41):119;
-            stamp.HorizontalOffset=Math.Clamp(x-half,0,Math.Max(0,Seek.ActualWidth-2*half));
-            stamp.VerticalOffset=picture.Source==null?(hasChapter?-56:-38):(hasChapter?-184:-166);
+            picture.Background=Glass.Inset;
+            picture.Child!.Visibility=Visibility.Visible;
         }
         void Display(BitmapSource frame)
         {
-            picture.Source=frame;picture.Visibility=Visibility.Visible;Position();
+            picture.Background=new ImageBrush(frame){Stretch=Stretch.UniformToFill};
+            picture.Child!.Visibility=Visibility.Collapsed;
         }
-        void CloseStamp(){ClearPicture();stamp.IsOpen=false;}
+        void CloseStamp()
+        {
+            version++;delay.Stop();target=-1;
+            stamp.IsOpen=false;
+            ResetPicture();
+        }
         closeSeekStamp=CloseStamp;
         delay.Tick+=async (_,_)=>{
             delay.Stop();
-            if(!prefs.SeekPreview||!stamp.IsOpen||dragging||ending||state?.Path!=file||Library.GameMode.Busy)return;
+            if(!prefs.SeekPreview||!stamp.IsOpen||ending||state?.Path!=file)return;
+            if(Library.GameMode.Busy){ResetPicture();return;}
             if(busy){delay.Start();return;}
             busy=true;
             int request=version;
@@ -130,15 +162,18 @@ public partial class PlayerWindow
             try
             {
                 var frame=await Task.Run(()=>PreviewFrame(path,at));
-                if(frame==null||request!=version||!stamp.IsOpen||ending||state?.Path!=path||!prefs.SeekPreview)return;
+                if(request!=version||!stamp.IsOpen||ending||state?.Path!=path||!prefs.SeekPreview)return;
+                if(frame==null){ResetPicture();return;}
                 if(recentFrames.Count>=18)recentFrames.Remove(recentFrames.Keys.First());
-                recentFrames[(int)at]=frame;
+                recentFrames[at]=frame;
                 Display(frame);
             }
-            catch(Exception ex) when(ex is not OutOfMemoryException){ /* Time alone remains available. */ }
+            catch(Exception ex) when(ex is not OutOfMemoryException){if(request==version)ResetPicture();}
             finally{busy=false;}
         };
         Deactivated+=(_,_)=>CloseStamp();
+        LocationChanged+=(_,_)=>CloseStamp();
+        Seek.SizeChanged+=(_,_)=>CloseStamp();
         Closed+=(_,_)=>ClearPreview();
         double previewAt=double.NaN;
         void Select(MouseEventArgs e)
@@ -151,17 +186,27 @@ public partial class PlayerWindow
             var chapter=ChapterAt(details?.Chapters,timestamp);
             chapterLabel.Text=chapter;
             chapterLabel.Visibility=chapter.Length>0?Visibility.Visible:Visibility.Collapsed;
-            x=point.X;
-            int second=(int)Math.Floor(timestamp);
-            if(!prefs.SeekPreview||dragging||state.Path.Length==0)ClearPicture();
-            else if(file!=state.Path||target!=second||!stamp.IsOpen)
+            // Reserve the image slot once per hover. Decoding only repaints it and never
+            // resizes or moves the popup, even while crossing a chapter boundary.
+            if(!stamp.IsOpen)
             {
-                ClearPicture();
+                showFrames=prefs.SeekPreview&&state.Path.Length>0&&!Library.GameMode.Busy;
+                picture.Visibility=showFrames?Visibility.Visible:Visibility.Collapsed;
+                card.Width=showFrames||details?.Chapters.Length>0?236:116;
+            }
+            int second=(int)Math.Floor(timestamp);
+            if(showFrames&&(file!=state.Path||target!=second))
+            {
+                version++;delay.Stop();
                 target=second;file=state.Path;
                 if(recentFrames.TryGetValue(second,out var cached))Display(cached);
-                else delay.Start();
+                else
+                {
+                    if(picture.Background is ImageBrush old)old.Opacity=.45;
+                    delay.Start();
+                }
             }
-            Position();
+            PositionSeekPopup(stamp,point.X,Seek.ActualWidth);
             if(!stamp.IsOpen)stamp.IsOpen=true;
             Wake();
         }

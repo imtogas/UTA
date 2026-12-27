@@ -29,6 +29,7 @@ public partial class PlayerWindow
         if(titlePicture!=null)titlePicture=picture;
         else prefs.Pictures[category]=picture;
         PictureChanged();
+        Feedback(preset);
     }
     void ApplyPicture()
     {
@@ -83,7 +84,7 @@ public partial class PlayerWindow
         void PanelRange(StackPanel target,string title,double min,double max,double step,double value,Action<double> change)
         {
             var label=PanelLabel(target,title+"    "+Mpv.F(value));
-            var slider=new Slider{Minimum=min,Maximum=max,Value=value,IsSnapToTickEnabled=true,TickFrequency=step,
+            var slider=new Slider{Style=(System.Windows.Style)FindResource("GlassSlider"),Minimum=min,Maximum=max,Value=value,IsSnapToTickEnabled=true,TickFrequency=step,
                 FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
             slider.ValueChanged+=(_,_)=>{label.Text=title+"    "+Mpv.F(slider.Value);change(slider.Value);};
             target.Children.Add(slider);
@@ -105,7 +106,7 @@ public partial class PlayerWindow
         void PanelButton(StackPanel target,string text,Action action)
         {
             var btn=new Button{Content=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Stretch,
-                HorizontalAlignment=HorizontalAlignment.Stretch,Background=Brush("#22252B"),Padding=new(14,10,14,10),Margin=new(0,8,0,2)};
+                HorizontalAlignment=HorizontalAlignment.Stretch,Background=Ui.Glass.Inset,Padding=new(14,10,14,10),Margin=new(0,8,0,2)};
             btn.Click+=(_,_)=>{try{action();}catch(Exception ex){Error(ex.Message);}};
             target.Children.Add(btn);
         }
@@ -259,7 +260,7 @@ public partial class PlayerWindow
             t.FlowDirection=FlowDirection.LeftToRight;t.HorizontalAlignment=HorizontalAlignment.Center;
             t.Margin=new(0,6,0,0);
             if(line=="U  T  A"){ t.FontSize=25;t.FontWeight=FontWeights.Bold; }
-            if(line.StartsWith("Every"))t.Foreground=Brush("#65F6BF");
+            if(line.StartsWith("Every"))t.Foreground=Brush("#65DFB2");
         }
         Label("Acknowledgements",true);
         Label("Capture & Studio based on Kairos by BasilForge & contributors.").FlowDirection=FlowDirection.LeftToRight;

@@ -58,21 +58,19 @@ internal sealed partial class Hub
     Button language=null!;
     DockPanel Chrome()
     {
-        var bar=new DockPanel{Height=48,Background=B("#15171B"),FlowDirection=FlowDirection.LeftToRight};
-        var controls=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(4)};
+        var bar=new DockPanel{Height=52,Background=Glass.Card,FlowDirection=FlowDirection.LeftToRight};
+        var controls=Owner.WindowCommands(false);
         DockPanel.SetDock(controls,Dock.Right);bar.Children.Add(controls);
-        foreach(var (kind,action) in new (string,Action)[]{("minus",()=>Owner.WindowState=WindowState.Minimized),("square",Resize),("x",Owner.Close)})
-        {
-            var b=Btn(new PhIcon{Kind=kind,Size=16},action);b.Background=Brushes.Transparent;b.Padding=new(10,3,10,3);controls.Children.Add(b);
-        }
         language=Btn(arabic()?"English":"العربية",()=>{Owner.Section("lang");Open();});
-        language.Background=Brushes.Transparent;language.Padding=new(12,3,12,3);
+        language.Background=Glass.Inset;language.Padding=new(12,3,12,3);language.Height=32;
         DockPanel.SetDock(language,Dock.Right);bar.Children.Add(language);
         var brand=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(19,0,0,0),Background=Brushes.Transparent};
         var mark=new Image{Height=28};
         mark.SetResourceReference(Image.SourceProperty,"UtaLogo");
         brand.Children.Add(mark);
-        brand.Children.Add(T("U T A",16,"#FFFFFF",true));if(!AppInfo.IsRelease)brand.Children.Add(T("DEV",11,mint,true));
+        brand.Children.Add(T("UTA",19,"#FFFFFF",true));
+        if(!AppInfo.IsRelease)brand.Children.Add(new Border{CornerRadius=new(7),Background=Glass.Selected,
+            Child=T("DEV",11,mint,true),VerticalAlignment=VerticalAlignment.Center});
         brand.MouseLeftButtonDown+=(_,e)=>{if(e.ClickCount==2)Resize();else Owner.DragMove();};
         bar.Children.Add(brand);return bar;
         void Resize()=>Owner.WindowState=Owner.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
@@ -329,8 +327,14 @@ internal sealed partial class Hub
         var fallback=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         fallback.Children.Add(new PhIcon{Kind="film-strip",Size=25,Foreground=B("#4D807C"),HorizontalAlignment=HorizontalAlignment.Center});
         if(!episode&&(tile.Width>80||double.IsNaN(tile.Width)))fallback.Children.Add(T(L("صورة غير متاحة","Artwork unavailable"),11,muted));
-        tile.Background=landscape?Glass.Surface:B("#23262C");tile.Child=landscape?null:fallback;
-        if(Owner.Testing)return;
+        void Unavailable()
+        {
+            tile.Background=landscape?Glass.Surface:Glass.Card;
+            tile.Child=landscape?null:fallback;
+        }
+        if(Owner.Testing||GameMode.Busy){Unavailable();return;}
+        tile.Background=episode||landscape?LandscapeSkeleton:Placeholder;
+        tile.Child=null;
         if(tile.IsLoaded)Load();else tile.Loaded+=(_,_)=>Load();
         async void Load()
         {
@@ -358,7 +362,9 @@ internal sealed partial class Hub
                 var art=new ImageBrush(image){Stretch=Stretch.UniformToFill,RelativeTransform=arabic()?new ScaleTransform(-1,1,.5,.5):Transform.Identity};
                 ShowArt(tile,art);
                 tile.Child=episode||landscape?null:new Border{Background=B("#CE050B19"),VerticalAlignment=VerticalAlignment.Bottom,Child=T(L("صورة محلية","Local thumbnail"),11)};
-            }catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}
+            }catch(OperationCanceledException){}
+            catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}
+            finally{if(!ending&&tile.Background is DrawingBrush)Unavailable();}
         }
     }
     static bool Blank(BitmapSource image)

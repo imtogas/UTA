@@ -6,6 +6,25 @@ namespace UTA.Tests;
 public static class MediaPolishTests
 {
     [Test]
+    public static void Seek_position_uses_the_visible_track_with_thumb_insets()
+    {
+        Assert.Near(0,PlayerWindow.SeekFraction(-10,300),.0001);
+        Assert.Near(.5,PlayerWindow.SeekFraction(150,300),.0001);
+        Assert.Near(1,PlayerWindow.SeekFraction(294,300),.0001);
+        Assert.Near(0,PlayerWindow.SeekFraction(2,8),.0001);
+    }
+
+    [Test]
+    public static void Seek_hover_decodes_a_small_frame_from_local_media()
+    {
+        var path=Environment.GetEnvironmentVariable("UTA_EPISODE_SAMPLE");
+        if(string.IsNullOrWhiteSpace(path))Assert.Skip("Requires a local episode");
+        TestFfmpeg.Load();
+        Assert.True(PlayerWindow.PreviewFrame(path!,3) is {IsFrozen:true,PixelWidth:224},"Seek preview width matches the picture");
+        Assert.True(PlayerWindow.PreviewFrame("no-such-file",0)==null,"Time only on unavailable media");
+    }
+
+    [Test]
     public static void Episode_frame_is_independent_of_plot_spoilers()
     {
         var path=Environment.GetEnvironmentVariable("UTA_EPISODE_SAMPLE");

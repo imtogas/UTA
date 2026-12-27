@@ -86,10 +86,17 @@ internal sealed record QueuePlan(Catalog Db,Work Work,Matcher Match,Dictionary<s
             if(pref?.Resolve(Choices(m,key)) is {} value)m.Set("file-local-options/"+key,value);
         }
     }
+    // Playback writes from the MPV worker while the hidden library retains its last snapshot.
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<string,Viewed> SessionViews=new(StringComparer.OrdinalIgnoreCase);
     public void Save(string path,double seconds,double duration,bool ended)
     {
         if(!Files.ContainsKey(path))return;
-        try{new ViewingHistory(Db,Path.GetDirectoryName(Db.Folder)!).Log(path,seconds,duration,ended||duration>0 && seconds>=duration*Threshold/100);}
+        try
+        {
+            bool complete=ended||duration>0 && seconds>=duration*Threshold/100;
+            new ViewingHistory(Db,Path.GetDirectoryName(Db.Folder)!).Log(path,seconds,duration,complete);
+            SessionViews[path]=new(seconds,duration,complete||SessionViews.GetValueOrDefault(path)?.Done==true,DateTime.UtcNow);
+        }
         catch(Exception e){AppLog.Write(Db.Folder,e.Message);}
     }
     public void Tracks(Mpv m,string path,List<string> temp,TrackSelection selected)

@@ -1,16 +1,16 @@
-# UTA 2.1.5
+# UTA 2.1.6
 
-## New Genesis
-- New Genesis is now the only theme across the library, player and Capture, including existing installations and portable copies. The old theme switch has been removed.
-- The app icon now uses the red and white UTA mark. Glass panels and subtle pointer effects follow Windows animation preferences.
+## A clearer view
+- The video fills the player window. Move the pointer to reveal the episode title, floating timeline and direct controls for subtitles, audio and picture quality. Open the three-dot menu for the other tools.
+- Hover over the timeline for a steady scene preview, time and chapter. Use Up and Down to change the volume. Left and Right still seek.
+- In Audio & subtitles → Timing & delay, adjust subtitle timing by 0.1 or 0.5 seconds in either direction.
+- With automatic playback on, the last ten seconds show the next episode alongside the playing video when space permits. Cancel to keep watching the current file.
 
-## Library and player
-- Hover over a poster for a quick preview, open details over the library and resume from redesigned Continue Watching cards.
-- See the next episode with local artwork during the countdown. Adjust quality, audio and subtitles from the playback bar and preview subtitle styling.
-- Hold Space or the video to play at 2×, then release to return to the previous speed. See chapter markers, optionally skip marked intros with Undo and press S to save and copy a screenshot.
-- Find playback, video and subtitle controls together in a simpler settings layout.
+## Library and interface
+- Browse the episode queue with thumbnails and progress. See which titles are still loading artwork and metadata.
+- Refined glass panels, menus, tooltips, playback notifications and confirmation dialogs. Window controls now blend into the player.
 
 ## Updating
-Use Settings → General → UTA updates → Check now, or install UTA-2.1.5-Setup.exe. Finish recording, save your replay and exit Capture before updating. Portable users should keep UserData and update manually.
+Use Settings → General → UTA updates → Check now, or install UTA-2.1.6-Setup.exe. Finish recording, save your replay and exit Capture before updating. Portable users should keep UserData and update manually.
 
 Windows 11 x64. The installer is unsigned. Verify manual downloads against SHA256SUMS.txt. See RELEASE-GUIDE.md and UPSTREAM-SOURCES.md for prerequisites and outstanding rights and dependency reviews. This independent fan project is not affiliated with One Piece or its rights holders.

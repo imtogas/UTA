@@ -164,14 +164,14 @@ internal sealed partial class Hub
                 menu.VerticalAlignment=VerticalAlignment.Center;menu.FontSize=21;menu.Padding=new(9);menu.Background=Brushes.Transparent;
                 var popup=PopupMenu();popup.PlacementTarget=menu;
                 menu.Click+=(_,_)=>popup.IsOpen=true;
-                void Item(string title,Action apply)
+                void Item(string title,string icon,Action apply)
                 {
-                    var m=new MenuItem{Header=title};m.Click+=(_,_)=>apply();popup.Items.Add(m);
+                    var m=new MenuItem{Header=title,Icon=new Ui.PhIcon{Kind=icon,Size=17}};m.Click+=(_,_)=>apply();popup.Items.Add(m);
                 }
-                if(shows.ContainsKey(f.Show))Item(L("صفحة العمل","Title details"),()=>ShowTitle(f.Show));
-                Item(L("حذف العنصر","Delete entry"),()=>ChangeHistory(()=>viewing.Delete([f.Path])));
-                Item(L("حذف سجل الحلقة","Delete episode history"),()=>ChangeHistory(()=>viewing.Delete(show.Where(x=>x.Name.Slot==f.Name.Slot).Select(x=>x.Path))));
-                Item(L("حذف سجل العمل","Delete title history"),()=>ChangeHistory(()=>viewing.Delete(show.Select(x=>x.Path))));
+                if(shows.ContainsKey(f.Show))Item(L("صفحة العمل","Title details"),"info",()=>ShowTitle(f.Show));
+                Item(L("حذف العنصر","Delete entry"),"trash",()=>ChangeHistory(()=>viewing.Delete([f.Path])));
+                Item(L("حذف سجل الحلقة","Delete episode history"),"trash",()=>ChangeHistory(()=>viewing.Delete(show.Where(x=>x.Name.Slot==f.Name.Slot).Select(x=>x.Path))));
+                Item(L("حذف سجل العمل","Delete title history"),"trash",()=>ChangeHistory(()=>viewing.Delete(show.Select(x=>x.Path))));
                 ViewingActions(Item,f,show);
                 Add(menu,4);
                 body.Children.Add(MediaRow(line));
@@ -180,15 +180,15 @@ internal sealed partial class Hub
         if(entries.Count>limit)More();
     }
 
-    void ViewingActions(Action<string,Action> add,Asset f,Asset[] show)
+    void ViewingActions(Action<string,string,Action> add,Asset f,Asset[] show)
     {
-        add(L("إزالة من المتابعة","Remove from Continue Watching"),()=>ChangeHistory(()=>{foreach(var file in show)viewing.Continue(file.Path,true);}));
-        add(L("تصفير التقدم","Reset watch progress"),()=>{
+        add(L("إزالة من المتابعة","Remove from Continue Watching"),"minus",()=>ChangeHistory(()=>{foreach(var file in show)viewing.Continue(file.Path,true);}));
+        add(L("تصفير التقدم","Reset watch progress"),"arrow-counter-clockwise",()=>{
             if(Confirm(L("تصفير موضع التوقف لهذا الإصدار؟","Reset this version’s resume position?")))
                 ChangeHistory(()=>viewing.Reset(f.Path));
         });
-        add(L("تمت المشاهدة","Mark as watched"),()=>ChangeHistory(()=>viewing.Mark(f.Path,true,f.Seconds)));
-        add(L("لم تتم المشاهدة","Mark as unwatched"),()=>ChangeHistory(()=>viewing.Mark(f.Path,false,f.Seconds)));
+        add(L("تمت المشاهدة","Mark as watched"),"check",()=>ChangeHistory(()=>viewing.Mark(f.Path,true,f.Seconds)));
+        add(L("لم تتم المشاهدة","Mark as unwatched"),"circle",()=>ChangeHistory(()=>viewing.Mark(f.Path,false,f.Seconds)));
     }
     void ChangeHistory(Action change)
     {

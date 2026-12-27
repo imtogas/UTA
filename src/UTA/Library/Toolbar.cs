@@ -21,9 +21,10 @@ internal sealed partial class Hub
         actions.Children.Clear();
         if(page=="history")return;
         void Apply(Action change){change();limit=40;scroll.ScrollToTop();Render();}
-        MenuItem ActionItem(string text,Action action,bool selected=false)
+        MenuItem ActionItem(string text,Action action,bool selected=false,string? icon=null)
         {
             var option=new MenuItem{Header=text,IsChecked=selected};
+            if(icon!=null)option.Icon=new PhIcon{Kind=icon,Size=17};
             option.Click+=(_,_)=>Apply(action);
             return option;
         }
@@ -32,7 +33,7 @@ internal sealed partial class Hub
             var popup=PopupMenu();
             void Choices(string title,IEnumerable<string> choices,string active,Action<string> set)
             {
-                var parent=new MenuItem{Header=title};
+                var parent=new MenuItem{Header=title,Icon=new PhIcon{Kind="rows",Size=17}};
                 foreach(string item in choices.Where(v=>v.Length>0).Distinct().Order())
                     parent.Items.Add(ActionItem(item,()=>set(item),active==item));
                 if(parent.Items.Count>0)popup.Items.Add(parent);
@@ -41,12 +42,12 @@ internal sealed partial class Hub
             Choices(L("السنة","Year"),shows.Values.Select(YearOf),year,v=>year=v);
             Choices(L("الدقة","Resolution"),assets.Where(x=>x.Kind!="subs"&&x.Quality!="—").Select(x=>x.Quality),resolution,v=>resolution=v);
             foreach(string key in new[]{"watched","unwatched","arabic","favorites"})
-                popup.Items.Add(ActionItem(Label(key),()=>state=state==key?"":key,state==key));
+                popup.Items.Add(ActionItem(Label(key),()=>state=state==key?"":key,state==key,key switch{"watched"=>"check-square","unwatched"=>"circle","arabic"=>"closed-captioning",_=>"star"}));
             popup.Items.Add(new Separator());
             foreach(var tab in new[]{"all","continue","later","new","local","extras","unmatched"})
-                popup.Items.Add(ActionItem(Label(tab),()=>Go(tab)));
+                popup.Items.Add(ActionItem(Label(tab),()=>Go(tab),icon:tab switch{"continue"=>"play","later"=>"clock-counter-clockwise","local"=>"file-video","new"=>"sparkle","unmatched"=>"magnifying-glass",_=>"stack"}));
             foreach(var r in db.Options.Roots.Where(r=>r.Kind!="subs"))
-                popup.Items.Add(ActionItem(r.Label,()=>Go("all",r.Path)));
+                popup.Items.Add(ActionItem(r.Label,()=>Go("all",r.Path),icon:"folder"));
             popup.IsOpen=true;
         }
         static StackPanel DropLabel(string text)

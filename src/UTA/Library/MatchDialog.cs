@@ -8,14 +8,14 @@ internal sealed partial class Hub
 {
     void Candidates(Asset[] a)
     {
-        if(MatchWindow(a).ShowDialog()==true&&!ending)Reload();
+        if(Player.WorkspaceDialog.Present(MatchWindow(a))==true&&!ending)Reload();
     }
     internal Window MatchWindow(Asset[] a)
     {
         var key=a[0].Show;
         var current=db.For(key);
         var win=new Window{Owner=Owner,Title=L("بحث عن معلومات","Search Metadata"),Width=Math.Min(760,Owner.ActualWidth),
-            Height=Math.Min(720,Owner.ActualHeight),MinWidth=520,MinHeight=410,Background=B(navy),Foreground=Brushes.White,
+            Height=Math.Min(720,Owner.ActualHeight),MinWidth=520,MinHeight=410,Background=Ui.Glass.Popup,Foreground=Brushes.White,
             FontFamily=Owner.FontFamily,FlowDirection=body.FlowDirection,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         foreach(var type in new[]{typeof(Button),typeof(TextBox),typeof(ComboBox)})
             if(Owner.TryFindResource(type) is Style style)win.Resources[type]=style;

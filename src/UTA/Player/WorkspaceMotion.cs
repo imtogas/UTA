@@ -20,7 +20,7 @@ public partial class PlayerWindow
             box.Template.FindName("SwitchKnob",box) is not FrameworkElement knob)return;
         var offset=new TranslateTransform();
         knob.RenderTransform=offset;
-        offset.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(box.IsChecked==true?-16:16,0,
+        offset.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(box.IsChecked==true?-18:18,0,
             TimeSpan.FromMilliseconds(145)){EasingFunction=new CubicEase(),FillBehavior=FillBehavior.Stop});
     }
     void PressFace(object sender,System.Windows.Input.MouseButtonEventArgs e)
@@ -77,12 +77,13 @@ public partial class PlayerWindow
         var fade=new DoubleAnimation(1,0,duration);
         fade.Completed+=(_,_)=>{
             if(!fadingControls)return;
-            if(QuickVisible||dragging||pane!=""||state?.Paused!=false||Transport.IsMouseOver||TopBar.IsMouseOver||volume.IsMouseCaptureWithin)Wake();
+            if(HeaderMenuOpen||QuickVisible||dragging||pane!=""||state?.Paused!=false||Transport.IsMouseOver||TopBar.IsMouseOver||volume.IsMouseCaptureWithin)Wake();
             else Collapse();
         };
         TopBar.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,duration));
         Transport.BeginAnimation(OpacityProperty,fade);
     }
+    internal bool DialogMotion=>MotionAllowed&&!ending;
     bool MotionAllowed => !check && !SystemShutdown && SystemParameters.ClientAreaAnimation &&
         IsVisible && WindowState!=WindowState.Minimized;
 

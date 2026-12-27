@@ -176,7 +176,7 @@ public partial class PlayerWindow
             Padding=new(4,7,4,7),
             Margin=new(2),
             HorizontalContentAlignment=HorizontalAlignment.Center,
-            Background=Brush(active?"#193331":"#22252B"),
+            Background=active?Ui.Glass.Selected:Ui.Glass.Inset,
             Foreground=Brush(active?"#65DFB2":"#E4E9F1"),
             BorderBrush=active?Brush("#65DFB2"):Brush("#343942"),
             BorderThickness=new(1),
@@ -229,7 +229,7 @@ public partial class PlayerWindow
             foreach(var (preset,btn) in pills)
             {
                 bool match=Math.Abs(value-preset)<0.01;
-                btn.Background=Brush(match?"#193331":"#22252B");
+                btn.Background=match?Ui.Glass.Selected:Ui.Glass.Inset;
                 btn.Foreground=Brush(match?"#65DFB2":"#E4E9F1");
                 btn.BorderBrush=match?Brush("#65DFB2"):Brush("#343942");
                 btn.FontWeight=match?FontWeights.SemiBold:FontWeights.Normal;
@@ -254,7 +254,7 @@ public partial class PlayerWindow
         }
         quick.Children.Add(Pill("+",false,()=>Pick((prefs.SubtitleScale??current)+.1),L("تكبير 10%  Ctrl++","Larger 10%  Ctrl++")));
         SettingsTarget.Children.Add(quick);
-        slider=new Slider{Minimum=.5,Maximum=3,Value=current,IsSnapToTickEnabled=true,TickFrequency=.05,
+        slider=new Slider{Style=(System.Windows.Style)FindResource("GlassSlider"),Minimum=.5,Maximum=3,Value=current,IsSnapToTickEnabled=true,TickFrequency=.05,
             FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
         slider.ValueChanged+=(_,_)=>{
             if(updating)return;
@@ -283,7 +283,7 @@ public partial class PlayerWindow
         quick.Children.Add(Pill("100",Math.Abs(current-100)<0.5,()=>Pick(100),L("الموضع الافتراضي","Default position")));
         quick.Children.Add(Pill(L("↓  أسفل","↓  Down"),false,()=>Pick((prefs.SubtitlePosition??current)+5),L("خفض الترجمة","Move subtitle down")));
         SettingsTarget.Children.Add(quick);
-        slider=new Slider{Minimum=0,Maximum=150,Value=current,IsSnapToTickEnabled=true,TickFrequency=1,
+        slider=new Slider{Style=(System.Windows.Style)FindResource("GlassSlider"),Minimum=0,Maximum=150,Value=current,IsSnapToTickEnabled=true,TickFrequency=1,
             FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
         slider.ValueChanged+=(_,_)=>{
             if(updating)return;
@@ -384,7 +384,7 @@ public partial class PlayerWindow
         langPanel.Children.Add(lang);
         Button PanelBtn(string text,Action run)
         {
-            var b=new Button{Content=text,Background=Brush("#22252B"),Padding=new(12,9,12,9),Margin=new(0,6,0,0),HorizontalAlignment=HorizontalAlignment.Stretch};
+            var b=new Button{Content=text,Background=Ui.Glass.Inset,Padding=new(12,9,12,9),Margin=new(0,6,0,0),HorizontalAlignment=HorizontalAlignment.Stretch};
             b.Click+=(_,_)=>{try{run();}catch(Exception ex){Error(ex.Message);}};
             langPanel.Children.Add(b);
             return b;

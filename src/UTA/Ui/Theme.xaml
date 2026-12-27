@@ -135,7 +135,9 @@
 
     <!-- Surfaces -->
     <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource Surface}"/>
+        <Setter Property="Background" Value="{x:Static l:Glass.Card}"/>
+        <Setter Property="BorderBrush" Value="{x:Static l:Glass.Line}"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="24"/>
         <Setter Property="Padding" Value="20,16"/>
         <Setter Property="Margin" Value="0,0,0,12"/>
@@ -151,7 +153,7 @@
     <!-- A question or panel over a veil (Scrim): solid, as a page or a video lies under it, not the window's background
          (a custom theme's Surface is a see-through veil made for that background) -->
     <Style x:Key="DialogCard" TargetType="Border" BasedOn="{StaticResource Card}">
-        <Setter Property="Background" Value="{DynamicResource FlyoutBackground}"/>
+        <Setter Property="Background" Value="{x:Static l:Glass.Popup}"/>
     </Style>
     <Style x:Key="Divider" TargetType="Border">
         <Setter Property="Height" Value="1"/>

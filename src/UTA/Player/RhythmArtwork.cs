@@ -12,7 +12,7 @@ public partial class PlayerWindow
         Rhythm.Source=RhythmArtwork();
         Ui.Glass.Style(TransportGlass,20);
         Ui.Glass.Style(Notice);
-        if(!floating)Side.Background=Ui.Glass.Surface;
+        if(!floating)Ui.Glass.Style(Side,18);
     }
     static DrawingImage RhythmArtwork()
     {

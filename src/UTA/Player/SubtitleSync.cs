@@ -68,7 +68,7 @@ public partial class PlayerWindow
             hint.Text+=L(" هذا مسار اللافتات والأغاني. للحوار اختر Full Subs."," Signs and Songs is a limited track. Choose Full Subs for dialogue.");
         SettingsTarget.Children.Add(searchBox);
         var now=Label("",true);
-        var list=new ListBox{Height=Math.Clamp(Scroll.ActualHeight-440,140,650),Background=Brush("#15171B"),
+        var list=new ListBox{Height=Math.Clamp(Scroll.ActualHeight-440,140,650),Background=Ui.Glass.Field,
             BorderThickness=new(0),HorizontalContentAlignment=HorizontalAlignment.Stretch};
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
         var template=new FrameworkElementFactory(typeof(DockPanel));

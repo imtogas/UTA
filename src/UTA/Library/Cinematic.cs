@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace UTA.Library;
@@ -12,6 +13,9 @@ internal sealed partial class Hub
     readonly ScrollViewer browseScroll=Viewport(),detailScroll=Viewport();
     readonly Grid detailVeil=new(){Visibility=Visibility.Collapsed,Background=new SolidColorBrush(Color.FromArgb(163,4,5,10))};
     Border detailFrame=null!;
+    Border? detailBanner;
+    internal bool PosterInFlight=>transitionLayer.Children.Count>0;
+    readonly Canvas transitionLayer=new(){IsHitTestVisible=false,ClipToBounds=true,FlowDirection=FlowDirection.LeftToRight};
     readonly Canvas hoverLayer=new(){ClipToBounds=true,FlowDirection=FlowDirection.LeftToRight};
     readonly DispatcherTimer hoverWait=new(){Interval=TimeSpan.FromMilliseconds(520)};
     Action? pendingHover;
@@ -31,8 +35,10 @@ internal sealed partial class Hub
         detailVeil.Children.Add(frame);
         stage.Children.Add(hoverLayer);
         stage.Children.Add(detailVeil);
+        stage.Children.Add(transitionLayer);
         detailVeil.MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==detailVeil){e.Handled=true;Back();}};
         stage.SizeChanged+=(_,_)=>{
+            transitionLayer.Children.Clear();
             frame.Margin=stage.ActualWidth>900?new(32,16,32,20):new(5);
             CloseHover();
         };
@@ -48,11 +54,47 @@ internal sealed partial class Hub
 
     void SetDetails(bool show)
     {
+        transitionLayer.Children.Clear();
+        detailBanner=null;
         if(show)detailFrame.Background=Ui.Glass.Surface;
         if(ShowingDetail==show)return;
         detailVeil.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         browseScroll.IsEnabled=!show;
         if(!show)detailBody.Children.Clear();
+    }
+
+    // The moving copy contains only the existing artwork, never a live view of the page.
+    void OpenPoster(Border poster,string key)
+    {
+        if(ShowingDetail||!SystemParameters.ClientAreaAnimation||!poster.IsVisible||
+           poster.Background is not ImageBrush source||!IsAncestorOf(poster))
+        {ShowTitle(key);return;}
+        var origin=poster.TransformToVisual(transitionLayer).TransformBounds(new Rect(poster.RenderSize));
+        var art=source.CloneCurrentValue();
+        art.RelativeTransform=Transform.Identity;
+        art.Opacity=1;
+        ShowTitle(key);
+        if(!ShowingDetail||detailBanner is not {} banner||origin.IsEmpty)return;
+        var copy=new Border{Background=art,Width=origin.Width,Height=origin.Height,CornerRadius=new(13)};
+        Canvas.SetLeft(copy,origin.X);Canvas.SetTop(copy,origin.Y);
+        transitionLayer.Children.Add(copy);
+        banner.Loaded+=(_,_)=>{
+            if(!transitionLayer.Children.Contains(copy)||banner!=detailBanner)return;
+            var target=banner.TransformToVisual(transitionLayer).TransformBounds(new Rect(banner.RenderSize));
+            AnimatePoster(copy,target);
+        };
+    }
+
+    internal static void AnimatePoster(Border copy,Rect target)
+    {
+        var duration=TimeSpan.FromMilliseconds(215);
+        var ease=new CubicEase{EasingMode=EasingMode.EaseOut};
+        void Move(DependencyProperty property,double to)=>copy.BeginAnimation(property,new DoubleAnimation(to,duration){EasingFunction=ease});
+        Move(Canvas.LeftProperty,target.Left);Move(Canvas.TopProperty,target.Top);
+        Move(WidthProperty,target.Width);Move(HeightProperty,target.Height);
+        var dissolve=new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(145)){BeginTime=TimeSpan.FromMilliseconds(70)};
+        dissolve.Completed+=(_,_)=>{if(copy.Parent is Canvas canvas)canvas.Children.Remove(copy);};
+        copy.BeginAnimation(OpacityProperty,dissolve);
     }
 
     void CloseHover()
@@ -104,7 +146,7 @@ internal sealed partial class Hub
         }
         var actions=new WrapPanel();
         actions.Children.Add(IconAction("play",InContinue(a)?L("استكمال","Resume"):L("تشغيل","Play"),()=>{CloseHover();Play(a,null);},true));
-        actions.Children.Add(Btn(L("التفاصيل","Details"),()=>ShowTitle(a[0].Show)));
+        actions.Children.Add(Btn(L("التفاصيل","Details"),()=>OpenPoster(art,a[0].Show)));
         actions.Children.Add(AttachTitleMenu(stack,a));
         stack.Children.Add(actions);
         card.MouseLeave+=(_,_)=>CloseHover();
@@ -115,7 +157,7 @@ internal sealed partial class Hub
             e.Handled=true;
         };
         art.Cursor=Cursors.Hand;
-        art.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;ShowTitle(a[0].Show);};
+        art.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;OpenPoster(art,a[0].Show);};
         hoverLayer.Children.Add(card);
         card.Measure(new Size(card.Width,double.PositiveInfinity));
         Canvas.SetLeft(card,Math.Clamp(center.X-card.Width/2,8,hoverLayer.ActualWidth-card.Width-8));

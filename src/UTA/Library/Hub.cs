@@ -19,7 +19,8 @@ internal sealed partial class Hub:UserControl
     readonly CancellationTokenSource lifetime=new();
     readonly StackPanel rail=new(){Width=192,Margin=new(10,20,10,24)};
     readonly StackPanel settingsRail=new(){Width=192,Margin=new(7)};
-    readonly ScrollViewer settingsNav=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
+    readonly ScrollViewer settingsNav=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+    readonly Border settingsGlass;
     readonly TextBox search=new(){Height=36,Foreground=B("#FFFFFF"),Background=B(panel),Padding=new(32,5,30,5)};
     readonly TextBlock searchHint=new(){Foreground=B("#8C93A0"),Margin=new(34,0,30,0),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,IsHitTestVisible=false};
     readonly Button clearSearch;
@@ -50,15 +51,20 @@ internal sealed partial class Hub:UserControl
         var layers=new Grid();
         layers.Children.Add(layout);
         layers.Children.Add(toast);
-        Content=new Border{Background=B(navy),Child=layers};
+        Content=new Border{Background=Ui.Glass.Backdrop,Child=layers};
         toastTimer.Tick+=(_,_)=>DismissToast();
         var chrome=Chrome();DockPanel.SetDock(chrome,Dock.Top);layout.Children.Add(chrome);
         var nav=new ScrollViewer{Content=rail,Background=Brushes.Transparent,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         navigationGlass=Ui.Glass.Panel(nav,new(0),19);
         navigationGlass.Margin=new(7,6,4,8);
         DockPanel.SetDock(navigationGlass,Dock.Left);layout.Children.Add(navigationGlass);
-        settingsNav.Content=settingsRail;settingsNav.Background=B("#15171B");
-        DockPanel.SetDock(settingsNav,Dock.Left);layout.Children.Add(settingsNav);
+        SizeChanged+=(_,_)=>{if(page=="sources")FitSettingsRail();};
+        settingsNav.Content=settingsRail;settingsNav.Background=Brushes.Transparent;
+        settingsGlass=Ui.Glass.Group(settingsNav);
+        settingsGlass.Padding=new(0,4,0,4);settingsGlass.Margin=new(6,6,0,8);
+        settingsGlass.VerticalAlignment=VerticalAlignment.Top;
+        settingsGlass.Visibility=Visibility.Collapsed;
+        DockPanel.SetDock(settingsGlass,Dock.Left);layout.Children.Add(settingsGlass);
         var top=lookupBar;
         DockPanel.SetDock(top,Dock.Top);layout.Children.Add(top);
         top.Children.Add(section);
@@ -74,7 +80,21 @@ internal sealed partial class Hub:UserControl
         top.Children.Add(searchWrap);
         top.Children.Add(actions);
         top.Children.Add(metadataState);top.Children.Add(status);
-        metadataPulse.Tick+=(_,_)=>MetadataStatus();
+        metadataPulse.Tick+=(_,_)=>{
+            if(waitingForMetadata is {} key)
+            {
+                if(Volatile.Read(ref Metadata.ActiveShow)==key)return;
+                waitingForMetadata=null;
+                metadataPulse.Stop();
+                if(ShowingDetail&&detail==key)
+                {
+                    var offset=detailScroll.VerticalOffset;
+                    Reload();RestoreScroll(offset);
+                }
+                return;
+            }
+            MetadataStatus();
+        };
         layout.Children.Add(CinematicStage());
         db=new Catalog(folder);
         viewing=new(db,folder);viewing.Migrate();
@@ -175,7 +195,7 @@ internal sealed partial class Hub:UserControl
         VerticalAlignment=VerticalAlignment.Center,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Margin=new(8,5,8,5)};
     static Button Btn(object content,Action action,bool active=false)
     {
-        var b=new Button{Content=content,Cursor=Cursors.Hand,Foreground=B(active?navy:"#F2F7FF"),Background=B(active?mint:panel),
+        var b=new Button{Content=content,Cursor=Cursors.Hand,Foreground=B(active?navy:"#F2F7FF"),Background=active?B(mint):Ui.Glass.Inset,
             BorderThickness=new(0),Padding=new(14,8,14,8),Margin=new(4),HorizontalContentAlignment=HorizontalAlignment.Left};
         b.Click+=(_,_)=>{try{action();}catch(Exception ex){WorkspaceDialog.Show(Window.GetWindow(b),ex.Message,b.FlowDirection==FlowDirection.RightToLeft,false);}};
         return b;
@@ -189,11 +209,11 @@ internal sealed partial class Hub:UserControl
     string? Ask(string label,string initial="")
     {
         var win=new Window{Owner=Owner,Title="UTA",SizeToContent=SizeToContent.Height,Width=480,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Background=B(navy),Foreground=Brushes.White,FlowDirection=body.FlowDirection,ResizeMode=ResizeMode.NoResize};
+            Background=Ui.Glass.Popup,Foreground=Brushes.White,FlowDirection=body.FlowDirection,ResizeMode=ResizeMode.NoResize};
         var p=new StackPanel{Margin=new(24)};win.Content=p;win.FontFamily=Owner.FontFamily;
         win.Resources[typeof(Button)]=Owner.FindResource(typeof(Button));
         win.Resources[typeof(TextBox)]=Owner.FindResource(typeof(TextBox));
-        win.Loaded+=(_,_)=>Owner.Reveal(p);p.Children.Add(T(label,16));
+        p.Children.Add(T(label,16));
         var text=new TextBox{Text=initial,Margin=new(5),Padding=new(9)};p.Children.Add(text);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new(0,12,0,0)};
         var cancel=Btn(L("إلغاء","Cancel"),()=>win.DialogResult=false);cancel.IsCancel=true;cancel.MinWidth=90;
@@ -201,7 +221,7 @@ internal sealed partial class Hub:UserControl
         buttons.Children.Add(cancel);buttons.Children.Add(ok);
         p.Children.Add(buttons);
         win.Loaded+=(_,_)=>{text.Focus();text.SelectAll();};
-        return win.ShowDialog()==true?text.Text.Trim():null;
+        return WorkspaceDialog.Present(win)==true?text.Text.Trim():null;
     }
     bool Confirm(string s)=>WorkspaceDialog.Show(Owner,s,arabic());
     static string? PickFolder(){var d=new OpenFolderDialog();return d.ShowDialog()==true?d.FolderName:null;}
@@ -225,8 +245,10 @@ internal sealed partial class Hub:UserControl
         "watched"=>L("شاهدتها","Watched"),"arabic"=>L("ترجمة عربية","Arabic subtitles"),"title"=>L("العنوان","Title"),"year"=>L("السنة","Year"),
         "auto"=>L("اكتشاف تلقائي","Auto detect"),_=>kind};
     (string,string,int?,int)? lastScene;
+    string? waitingForMetadata;
     void Render()
     {
+        waitingForMetadata=null;
         CloseHover();
         if(detail!=""&&!shows.ContainsKey(detail))detail="";
         SetDetails(detail!=""&&page!="sources");
@@ -235,7 +257,7 @@ internal sealed partial class Hub:UserControl
         lastScene=scene;
         body.MaxWidth=double.PositiveInfinity;body.HorizontalAlignment=HorizontalAlignment.Stretch;
         pulse.Stop();Owner.EndEmbeddedSettings();body.Children.Clear();RefreshRail();
-        settingsNav.Visibility=page=="sources"?Visibility.Visible:Visibility.Collapsed;
+        settingsGlass.Visibility=page=="sources"?Visibility.Visible:Visibility.Collapsed;
         if(page!="sources")settingsNav.ScrollToTop();
         lookupBar.Visibility=detail!="" || page is "sources" or "home"?Visibility.Collapsed:Visibility.Visible;
         metadataSectionState=null;
@@ -270,6 +292,13 @@ internal sealed partial class Hub:UserControl
             Shelf("continue",recent);
             Shelf("new",list);
             foreach(var kind in new[]{"anime","movies","series"})Shelf(kind,list.Where(a=>a[0].Kind==kind));
+            return;
+        }
+        if(list.Count==0 && !filtered && query=="" && page is "library" or "anime" or "movies" or "series" or "all" or "local"
+            && index.Indexing && !db.Options.Pause && !(db.Options.PauseWhileGaming && GameMode.Busy))
+        {
+            Say(L("جارٍ فهرسة الملفات…","Indexing media…"),15);
+            body.Children.Add(SkeletonShelf(Owner.PosterWidth));
             return;
         }
         if(page=="library"&&list.Count==0&&!filtered&&query=="")GenesisBanner(null);
@@ -345,7 +374,7 @@ internal sealed partial class Hub:UserControl
             var last=a.MaxBy(x=>View(x)?.Last)??a[0];
             var v=View(last);
             if(v?.Seconds>0 || done>0)p.Children.Add(WatchLine(v?.Duration>0?v.Seconds/v.Duration:(double)done/total));
-            var btn=Btn(p,()=>ShowTitle(a[0].Show));btn.Padding=new(7);btn.Background=Brushes.Transparent;var reason=Description(w.Issue);
+            var btn=Btn(p,()=>OpenPoster(b,a[0].Show));btn.Padding=new(7);btn.Background=Brushes.Transparent;var reason=Description(w.Issue);
             if(reason!=""&&w.Poster=="")p.Children.Add(T(L("راجع بيانات العمل","Review title details"),11,muted));
             btn.ToolTip=reason==""?title:title+"\n"+reason;
             var tile=new Grid{VerticalAlignment=VerticalAlignment.Top};tile.Children.Add(btn);
@@ -369,6 +398,12 @@ internal sealed partial class Hub:UserControl
         {
             var desc=T(d.Description,15,"#EDF5FF");if(d.Description.All(c=>c<'\u0600'||c>'\u06FF'))desc.FlowDirection=FlowDirection.LeftToRight;desc.MaxHeight=90;desc.TextTrimming=TextTrimming.CharacterEllipsis;p.Children.Add(desc);
         }
+        else if(ShowingDetail&&Volatile.Read(ref Metadata.ActiveShow)==a[0].Show)
+        {
+            p.Children.Add(LoadingLines());
+            waitingForMetadata=a[0].Show;
+            metadataPulse.Start();
+        }
         var actions=new WrapPanel{Margin=new(0,9,0,0)};
         var rule=new Border{Height=3,Width=43,Margin=new(8,0,8,10),Background=B(mint),
             CornerRadius=new(2),HorizontalAlignment=HorizontalAlignment.Left};
@@ -385,6 +420,7 @@ internal sealed partial class Hub:UserControl
         var cover=new Border{Width=detail==""?124:148,Height=detail==""?186:222,Margin=new(10),CornerRadius=new(10),Background=B(panel)};
         dock.Children.Add(cover);dock.Children.Add(p);
         var poster=Tile(dock,panel);
+        if(ShowingDetail)detailBanner=poster;
         poster.Padding=new(0);
         poster.BorderThickness=new(1);
         poster.BorderBrush=Ui.Glass.Edge;

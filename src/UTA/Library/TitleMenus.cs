@@ -54,9 +54,9 @@ internal sealed partial class Hub
         }
         if(options.Length==0 && w.Poster=="" && w.PosterUrl==""){PickLocal();return;}
         var menu=PopupMenu();
-        var local=new MenuItem{Header=L("اختيار صورة من الجهاز","Choose a local image")};
+        var local=new MenuItem{Icon=new PhIcon{Kind="folder-open",Size=17},Header=L("اختيار صورة من الجهاز","Choose a local image")};
         local.Click+=(_,_)=>PickLocal();menu.Items.Add(local);
-        var reset=new MenuItem{Header=L("الغلاف الافتراضي","Default poster")};
+        var reset=new MenuItem{Icon=new PhIcon{Kind="arrow-counter-clockwise",Size=17},Header=L("الغلاف الافتراضي","Default poster")};
         reset.Click+=(_,_)=>{w.Poster=w.PosterUrl="";Save(title);};
         menu.Items.Add(reset);
         if(options.Length>0)
@@ -114,7 +114,7 @@ internal sealed partial class Hub
         menu.Items.Add(new Separator());
         if(title.Any(Metadata.Eligible))Add(L("تحديث المعلومات","Refresh metadata"),"arrows-clockwise",()=>RefreshMetadata([title[0].Show]));
         Add(L("تغيير البوستر","Change poster"),"image",()=>ChoosePoster(title));
-        var change=new MenuItem{Header=L("تغيير نوع المحتوى","Change content type")};
+        var change=new MenuItem{Icon=new PhIcon{Kind="stack",Size=17},Header=L("تغيير نوع المحتوى","Change content type")};
         foreach(string kind in new[]{"auto","anime","movies","series","local"})
         {
             var choice=new MenuItem{Header=kind=="auto"?L("كشف تلقائي","Auto detect"):Label(kind)};

@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace UTA.Ui;
 
 // Only the rim reacts to input. The native video surface stays independent.
-internal static class Glass
+public static class Glass
 {
     static LinearGradientBrush Finish(params (string hex,double position)[] stops)
     {
@@ -17,7 +17,23 @@ internal static class Glass
     }
     internal static readonly Brush Edge=Finish(("#8CFFFFFF",0),("#2AFFFFFF",.35),("#18FFFFFF",.78),("#43FFFFFF",1));
     static readonly Brush plum=Finish(("#ED483341",0),("#E52C202E",.32),("#E714101B",1));
-    internal static Brush Surface=>plum;
+    public static Brush Surface=>plum;
+    // Opaque bases keep the underlying page from showing through a dialog or a menu.
+    public static Brush Backdrop {get;}=Finish(("#25171F",0),("#141017",.29),("#100E15",.78),("#1C1626",1));
+    public static Brush Popup {get;}=Finish(("#392934",0),("#251C29",.34),("#19151F",1));
+    public static Brush Card {get;}=Finish(("#AB443340",0),("#A5302432",.30),("#B4211B28",1));
+    public static Brush Inset {get;}=Finish(("#1FFFFFFF",0),("#0FFFFFFF",.65),("#11E8D8FF",1));
+    public static Brush Field {get;}=Finish(("#8C150E19",0),("#55211B2B",1));
+    public static Brush Line {get;}=Finish(("#50FFFFFF",0),("#18FFFFFF",.45),("#29FFFFFF",1));
+    public static Brush Selected {get;}=Finish(("#665E253B",0),("#843C192B",1));
+    public static Brush Rim=>Edge;
+    internal static Border Group(UIElement content)
+    {
+        var frame=Panel(content,new(12,10,12,12),18);
+        frame.Background=Card;
+        frame.Margin=new(4,4,4,10);
+        return frame;
+    }
     internal static void Style(Border frame,double radius=16)
     {
         frame.Background=Surface;

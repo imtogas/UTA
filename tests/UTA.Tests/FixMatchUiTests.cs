@@ -43,6 +43,41 @@ public static class FixMatchUiTests
                 hub.Open();
             }
 
+            Assert.True(Descendants<Button>(w.Actions).Any(b=>Equals(b.Tag,"Close")&&b.ToolTip.ToString()!.Contains("Alt+F4")),"Window command tooltip");
+            var tip=new ToolTip{Style=(Style)w.FindResource("GlassTip"),Content="Play or pause   Space",PlacementTarget=w.Shell};
+            tip.IsOpen=true;
+            Pump(180);
+            var tipText=(ContentPresenter)tip.Template.FindName("TipText",tip);
+            Assert.True(tipText.Content is DockPanel {Children.Count:2},"Keyboard shortcut is a separate chip");
+            tip.IsOpen=false;
+            var menu=hub.PopupMenu();
+            var parent=new MenuItem{Header="Change content type",Icon=new PhIcon{Kind="stack",Size=17}};
+            var checkedItem=new MenuItem{Header="Anime",IsChecked=true};
+            parent.Items.Add(checkedItem);
+            menu.Items.Add(parent);
+            menu.PlacementTarget=w.Shell;
+            menu.IsOpen=true;
+            Pump(200);
+            Assert.True(parent.Template.FindName("Cell",parent) is Border,"Glass menu item");
+            parent.IsSubmenuOpen=true;
+            Pump(180);
+            Assert.True(checkedItem.Template.FindName("Check",checkedItem) is PhIcon {IsVisible:true},"Selected child in submenu");
+            menu.IsOpen=false;
+            Assert.True(w.HeaderChoices("more").Items.Count>=10,"Extra tools accessible");
+            Assert.True(w.HeaderChoices("image").Items.Count>Picture.Presets.Length,"Quality shortcuts and details");
+            foreach(bool accept in new[]{true,false})
+            {
+                var count=w.Shell.Children.Count;
+                var dialog=WorkspaceDialog.Create(w,accept?"Clear all watch history and keep resume positions?":"مسح سجل المشاهدة مع الاحتفاظ بمواضع الاستكمال؟",!accept);
+                dialog.WindowStartupLocation=WindowStartupLocation.Manual;
+                dialog.Left=dialog.Top=-10000;
+                Assert.True(dialog.WindowStyle==WindowStyle.None&&dialog.AllowsTransparency,"Single glass surface");
+                var action=Descendants<Button>(dialog).Single(b=>accept?Equals(b.Content,"Confirm"):b.Content is PhIcon {Kind:"x"});
+                dialog.ContentRendered+=(_,_)=>dialog.Dispatcher.InvokeAsync(()=>action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+                Assert.True(WorkspaceDialog.Present(dialog)==accept,"Floating dialog preserves result");
+                Assert.Equal(count,w.Shell.Children.Count,"Shade removed");
+            }
+
             Asset[] sample =
             [
                 new(@"C:\example\Example - Episode 1.mkv", @"C:\example", "anime", 1, 1, DateTime.UtcNow, new MediaName("Example", 2014, 1, 1, 1, "", "", "", "")),
@@ -174,10 +209,21 @@ public static class FixMatchUiTests
             var multiSwitch = Descendants<CheckBox>(renameDialog).Single();
             Assert.True(multiSwitch.Style != null && multiSwitch.Style == (Style)renameDialog.FindResource("PreferenceSwitch"), "Rename multi-select uses PreferenceSwitch");
 
+            ImageSource? sceneArt=null;
             string? output = Environment.GetEnvironmentVariable("UTA_FIX_MATCH_PREVIEW");
             if (!string.IsNullOrEmpty(output))
             {
                 Directory.CreateDirectory(output);
+                foreach(var rtl in new[]{false,true})
+                {
+                    var preview=WorkspaceDialog.Create(w,rtl?"مسح سجل المشاهدة مع الاحتفاظ بمواضع الاستكمال؟":"Clear all watch history and keep resume positions?",rtl);
+                    preview.WindowStartupLocation=WindowStartupLocation.Manual;
+                    preview.Left=preview.Top=-10000;
+                    preview.ShowActivated=false;
+                    preview.Show();
+                    ShotWindow(preview,output,rtl?"confirmation-ar":"confirmation-en");
+                    preview.Close();
+                }
 
                 hub.OpenSettingsGroup(3);
                 ShotWindow(w, output, "metadata-settings-genesis-en");
@@ -231,6 +277,34 @@ public static class FixMatchUiTests
             Assert.True(Descendants<Button>(w.SidePaneForTest).Any(b => Equals(b.Content, "+ Audio")), "Compact + Audio button");
             var timingExpander = Descendants<Expander>(w.SidePaneForTest).Single(e => Equals(e.Header, "Timing & delay"));
             Assert.True(!timingExpander.IsExpanded, "Timing & delay expander collapsed by default");
+
+            timingExpander.IsExpanded=true;
+            var subDelay=Descendants<Slider>(timingExpander).Single(s=>s.Maximum==30);
+            var audioDelay=Descendants<Slider>(timingExpander).Single(s=>s.Maximum==5);
+            void StepDelay(string title)=>Descendants<Button>(timingExpander).Single(b=>Equals(b.Content,title))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            subDelay.Value=.025;
+            audioDelay.Value=.2;
+            StepDelay("+0.5");StepDelay("+0.1");StepDelay("+0.1");StepDelay("-0.1");
+            Assert.Near(.625,subDelay.Value,.00001,"Rapid presses retain the fine offset");
+            Assert.Near(.2,audioDelay.Value,.00001,"Subtitle edits leave audio delay alone");
+            if(!string.IsNullOrEmpty(output))
+            {
+                w.UpdateLayout();
+                w.Scroll.ScrollToEnd();
+                ShotWindow(w,output,"timing-delay");
+            }
+            StepDelay("-0.5");
+            Assert.Near(.125,subDelay.Value,.00001,"Half second earlier");
+            subDelay.Value=29.9;StepDelay("+0.5");
+            Assert.Equal(30d,subDelay.Value,"Upper delay limit");
+            subDelay.Value=-29.9;StepDelay("-0.5");
+            Assert.Equal(-30d,subDelay.Value,"Lower delay limit");
+            StepDelay("Reset sync");StepDelay("-0.1");
+            Assert.Near(-.1,subDelay.Value,.00001,"Reset applies before the next click");
+            Assert.Equal(0d,audioDelay.Value,"Reset also zeroes audio");
+            StepDelay("Reset sync");
+            timingExpander.IsExpanded=false;
 
             // Active panel icon is highlighted in top bar.
             var ccBtn = Descendants<Button>(w.Actions).Single(b => b.Content is PhIcon { Kind: "closed-captioning" });
@@ -307,6 +381,32 @@ public static class FixMatchUiTests
             Assert.True(Descendants<Button>(colorsExpander).Any(b => b.Content is TextBlock tb && tb.Text == "Reset colors"), "Reset colors button inside Colors & brightness expander");
 
             w.OpenSidePaneForTest("view");
+            w.UpdateLayout();
+            var speedSlider=Descendants<Slider>(w.SidePaneForTest).Single(s=>s.Maximum==4);
+            var track=(System.Windows.Controls.Primitives.Track)speedSlider.Template.FindName("PART_Track",speedSlider);
+            double initialSpeed=speedSlider.Value;
+            speedSlider.Value=1.75;
+            w.UpdateLayout();
+            var level=Descendants<ProgressBar>(VisualTreeHelper.GetChild(speedSlider,0)).Single();
+            Assert.True(level.Value==speedSlider.Value && level.Minimum==speedSlider.Minimum && level.Maximum==speedSlider.Maximum,"Slider fill follows the real range");
+            Assert.True(track.Value==1.75 && track.Thumb.ActualWidth>0,"Glass slider follows playback speed");
+            track.Thumb.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(24,0)
+                {RoutedEvent=System.Windows.Controls.Primitives.Thumb.DragDeltaEvent});
+            Assert.True(speedSlider.Value>1.75,"Dragging the glass thumb advances playback speed");
+            speedSlider.Value=initialSpeed;
+            var volumeSlider=w.Sound.Children.OfType<Slider>().Single();
+            double initialVolume=volumeSlider.Value;
+            volumeSlider.Value=50;
+            Assert.True(w.TryVolumeArrow("UP") && w.PrefsForTest.Volume==54,"Up raises player volume");
+            Assert.True(w.TryVolumeArrow("DOWN") && w.PrefsForTest.Volume==50,"Down lowers player volume");
+            Assert.True(!w.TryVolumeArrow("LEFT") && !w.TryVolumeArrow("RIGHT") && !w.TryVolumeArrow("Ctrl+UP"),"Leave seek and modified keys alone");
+            volumeSlider.Value=99;
+            w.TryVolumeArrow("UP");
+            Assert.Equal(100.0,volumeSlider.Value,"Upper volume limit");
+            volumeSlider.Value=1;
+            w.TryVolumeArrow("DOWN");
+            Assert.Equal(0.0,volumeSlider.Value,"Lower volume limit");
+            volumeSlider.Value=initialVolume;
             var speed15 = Descendants<Button>(w.SidePaneForTest).Single(b => Equals(b.Content, "1.5×"));
             speed15.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(1.5, w.PrefsForTest.PlaybackSpeed, "1.5× pill sets PlaybackSpeed");
@@ -344,15 +444,28 @@ public static class FixMatchUiTests
 
             hub.OpenSettingsGroup(0);
             Assert.Equal(7, hub.SettingsSectionCount, "Settings sidebar consolidated to 7 sections");
+            Assert.True(hub.FixBody.Children.OfType<Border>().Count(b=>b.Background==Glass.Card)>=2,"General groups use the glass surface");
             var generalExpanders = Descendants<Expander>(hub.FixBody).ToArray();
             Assert.True(generalExpanders.Any(e => Equals(e.Header, "System tray & background")), "General has System tray & background expander");
             Assert.True(generalExpanders.Any(e => Equals(e.Header, "Capture auto-start")), "General has Capture auto-start expander");
 
+            w.UpdateLayout();
+            var tray = generalExpanders.First();
+            var trigger = (System.Windows.Controls.Primitives.ToggleButton)tray.Template.FindName("Open",tray);
+            Assert.True(trigger.ActualWidth>=tray.ActualWidth-4,"The whole group header is clickable");
+            bool expanded = tray.IsExpanded;
+            trigger.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,!expanded);
+            w.UpdateLayout();
+            Assert.True(tray.IsExpanded != expanded,"Glass group can open");
+            trigger.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,expanded);
+            Assert.Equal(expanded,tray.IsExpanded,"Glass group can close");
+            if(!string.IsNullOrEmpty(output))ShotWindow(w,output,"general-glass-en");
             hub.OpenSettingsGroup(1);
             var homeLayoutExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "Home layout"));
             Assert.True(!homeLayoutExpander.IsExpanded, "Home layout expander collapsed by default");
 
             hub.OpenSettingsGroup(2);
+            if(!string.IsNullOrEmpty(output))ShotWindow(w,output,"folders-glass-en");
             var indexingExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "Advanced indexing"));
             Assert.True(!indexingExpander.IsExpanded, "Advanced indexing expander collapsed by default");
 
@@ -361,6 +474,16 @@ public static class FixMatchUiTests
             Assert.True(Descendants<CheckBox>(hub.FixBody).Any(c => Equals(c.Content, "Auto-skip intro")), "Auto-skip intro toggle visible");
 
             hub.OpenSettingsGroup(4, 2);
+            if(!string.IsNullOrEmpty(output))
+            {
+                double oldWidth = w.Width;
+                w.Width = 780;
+                ShotWindow(w,output,"audio-glass-small");
+                w.Width = oldWidth;
+                hub.OpenSettingsGroup(4,1);
+                ShotWindow(w,output,"video-glass-en");
+                hub.OpenSettingsGroup(4,2);
+            }
             var timingStyleExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "Timing & advanced styling"));
             Assert.True(!timingStyleExpander.IsExpanded, "Timing & advanced styling expander collapsed by default");
 
@@ -427,6 +550,7 @@ public static class FixMatchUiTests
                 }
                 var bmp = new RenderTargetBitmap(640,360,96,96,PixelFormats.Pbgra32);
                 bmp.Render(backdrop);
+                sceneArt=bmp;
                 var jpg = new JpegBitmapEncoder();
                 jpg.Frames.Add(BitmapFrame.Create(bmp));
                 using(var stream = File.Create(Path.Combine(mediaRoot,"fanart.jpg"))) jpg.Save(stream);
@@ -448,8 +572,21 @@ public static class FixMatchUiTests
                 Pump(300);
                 ShotWindow(w,output,"cinematic-hover-ar");
                 var detailsButton = Descendants<Button>((Border)hub.Content).Single(b=>Equals(b.Content,"التفاصيل"));
-                detailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Pump(300);
+                try
+                {
+                    Metadata.ActiveShow=next.Show;
+                    detailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if(SystemParameters.ClientAreaAnimation)Assert.True(hub.PosterInFlight,"Loaded poster starts the transition");
+                    Pump(350);
+                    var waiting=Descendants<StackPanel>(hub.FixBody).Single(p=>!p.IsHitTestVisible&&p.Children.Count==3&&p.Children.OfType<Grid>().Count()==3);
+                    Assert.True(waiting.IsVisible,"Metadata skeleton shown during the request");
+                    ShotWindow(w,output,"metadata-loading");
+                    Metadata.ActiveShow="";
+                    Pump(720);
+                    Assert.True(!waiting.IsVisible,"Loading lines leave when fetching finishes");
+                }
+                finally{Metadata.ActiveShow="";}
+                Assert.True(!hub.PosterInFlight,"No transition overlay survives navigation");
                 Assert.Equal(next.Show,hub.Snapshot().Detail,"Preview opens selected work");
                 ShotWindow(w,output,"floating-ar");
                 hub.Back();
@@ -461,20 +598,135 @@ public static class FixMatchUiTests
                 var plan = new QueuePlan(catalog,new Work(),new Matcher([]),new(){{next.Path,next}},90);
                 var queue = new UTA.Player.Details([],[],[],["first.mkv",next.Path],"");
                 var playback = new Playback("first.mkv",0,95,100,false,false,100,1,1,0,0,-1,0,0,1,100,0,"",queue);
+                var landing=w.Landing.Visibility;
+                w.Landing.Visibility=Visibility.Collapsed;
+                w.Host.Visibility=Visibility.Visible;
+                w.UpdateLayout();
                 w.ShowEpisodeActions(playback,queue,plan);
                 Pump(300);
                 Assert.Equal("S01E02",w.NextNumber.Text,"Next episode label");
                 Assert.True(w.NextArt.Background is ImageBrush,"Local next artwork");
-                Assert.True(w.NextCard.IsVisible&&w.CancelFollowing.IsVisible,"Countdown preview can be cancelled");
+                Assert.True(w.Credits.IsVisible&&w.CancelFollowing.IsVisible,"Countdown preview can be cancelled");
+                Assert.True(w.CreditsArt.Background is ImageBrush&&w.CreditsMeta.Text.Contains("S01E02"),"Next backdrop and episode metadata");
+                Assert.True(w.Host.ActualWidth>0&&w.Host.ActualWidth<w.Screen.ActualWidth*.5,"Video fits the credits frame");
                 ShotWindow(w,output,"next-ar");
                 w.ShowEpisodeActions(playback with { Time=15 },queue,plan);
-                Assert.True(!w.NextCard.IsVisible,"No preview away from end");
+                Assert.True(!w.Credits.IsVisible&&double.IsNaN(w.Host.Width),"Seek away restores full video");
+                w.Width=770;
+                w.UpdateLayout();
+                w.ShowEpisodeActions(playback,queue,plan);
+                w.UpdateLayout();
+                Assert.True(w.NextCard.IsVisible&&w.CancelFollowing.IsVisible&&!w.Credits.IsVisible,"Compact countdown");
+                w.Width=1120;
+                w.UpdateLayout();
+                w.Host.Visibility=Visibility.Collapsed;
+                w.Landing.Visibility=landing;
                 w.ShowEpisodeActions(playback with { Index=1,Path=next.Path },queue,plan);
-                Assert.True(!w.NextCard.IsVisible,"Last item has no preview");
+                Assert.True(!w.NextCard.IsVisible&&!w.Credits.IsVisible,"Last item has no preview");
+                w.PrefsForTest.Next=false;
+                w.ShowEpisodeActions(playback,queue,plan);
+                Assert.True(!w.Credits.IsVisible,"Auto next disabled");
                 w.PrefsForTest.Next = savedAutoNext;
+
+                w.OpenSidePaneForTest("list");
+                w.SidePaneForTest.Children.Clear();
+                var items=Enumerable.Range(1,6).Select(i=>{
+                    string path=Path.Combine(mediaRoot,$"Moonlight S01E{i:00}.mkv");
+                    return next with{Path=path,Name=MediaName.Parse(path,"anime")};
+                }).ToArray();
+                var series=plan with{Files=items.ToDictionary(f=>f.Path)};
+                // The second episode has its own local still, separate from the series backdrop.
+                var still=new JpegBitmapEncoder();
+                still.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bmp,new Int32Rect(0,0,280,280))));
+                using(var outputFile=File.Create(Path.ChangeExtension(items[1].Path,".jpg")))still.Save(outputFile);
+                series.Save(items[2].Path,1440,1440,true);
+                int chosen=-1;
+                w.Seek.Maximum=1440;
+                w.Seek.Value=490;
+                w.QueueRows(queue with{Paths=items.Select(f=>f.Path).ToArray()},playback with{Time=490,Duration=1440},
+                    series,[new(items[1].Path,items[1].Stamp,540,1440,DateTime.UtcNow)],i=>chosen=i);
+                Pump(400);
+                var buttons=w.SidePaneForTest.Children.OfType<Button>().ToArray();
+                Assert.Equal(6,buttons.Length,"Episode queue keeps every file");
+                Assert.True(Descendants<Border>(buttons[0]).Any(b=>b.Background is ImageBrush),"Visible episode uses local art");
+                Assert.Equal(540d,Descendants<ProgressBar>(buttons[1]).Single().Value,"Saved episode progress");
+                var ownArt=Descendants<Border>(buttons[1]).Select(b=>b.Background).OfType<ImageBrush>().Single();
+                Assert.True(ownArt.ImageSource.Width==ownArt.ImageSource.Height,"Episode still wins over shared art");
+                Assert.Equal(1440d,Descendants<ProgressBar>(buttons[2]).Single().Value,"Completion during playback is visible immediately");
+                w.Seek.Value=565;
+                Assert.Equal(565d,Descendants<ProgressBar>(buttons[0]).Single().Value,"Live episode follows playback");
+                buttons[2].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(2,chosen,"Episode click selects its exact playlist position");
+                var previewCard=PlayerWindow.SeekCard(out var frame,out var timestamp,out var chapter);
+                frame.Background=new ImageBrush(bmp);
+                frame.Child.Visibility=Visibility.Collapsed;
+                frame.Visibility=chapter.Visibility=Visibility.Visible;
+                chapter.Text="Opening";
+                timestamp.Text="09:25";
+                previewCard.HorizontalAlignment=HorizontalAlignment.Center;
+                previewCard.VerticalAlignment=VerticalAlignment.Bottom;
+                w.Elapsed.Text="09:25";w.Total.Text="24:00";
+                w.Notice.Visibility=Visibility.Collapsed;
+                previewCard.Margin=new Thickness(0,0,210,5);
+                Grid.SetRow(previewCard,1);
+                w.Shell.Children.Add(previewCard);
+                ShotWindow(w,output,"episode-list-seek");
+                w.Shell.Children.Remove(previewCard);
+                w.OpenSidePaneForTest("list");
+                var skeleton=Hub.SkeletonShelf(150);
+                Assert.True(!skeleton.IsHitTestVisible && skeleton.Children.Count>0,"Indexing placeholders cannot be selected");
+                w.Shell.Children.Add(skeleton);
+                Grid.SetRow(skeleton,1);
+                skeleton.Background=Glass.Backdrop;
+                ShotWindow(w,output,"loading");
+                w.Shell.Children.Remove(skeleton);
             }
             hub.Hide();
             w.EndEmbeddedSettings();
+            w.Section("player");
+            w.SetPlayingTitle(sample[1].Path);
+            w.FloatChrome(true);
+            w.UpdateLayout();
+            Assert.True(w.TimePair.Visibility==Visibility.Visible&&w.TopBar.Parent!=w.Shell,"Cinematic playback layout");
+            if(!string.IsNullOrEmpty(output))
+            {
+                var layers=w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>().ToArray();
+                var head=layers.Single(p=>p.Child==w.TopBar.Parent);
+                var foot=layers.Single(p=>p.Child==w.Transport.Parent);
+                var header=(FrameworkElement)head.Child;
+                var footer=(FrameworkElement)foot.Child;
+                // Exercise the real overlay visuals on an offline WPF background without capturing the desktop.
+                head.Child=new Border();foot.Child=new Border();
+                var scene=new Grid{Background=new ImageBrush(sceneArt!){Stretch=Stretch.UniformToFill}};
+                Grid.SetRowSpan(scene,4);
+                w.Shell.Children.Add(scene);
+                header.VerticalAlignment=VerticalAlignment.Top;
+                footer.VerticalAlignment=VerticalAlignment.Bottom;
+                scene.Children.Add(header);scene.Children.Add(footer);
+                w.Elapsed.Text="09:25";w.Total.Text="24:00";
+                w.Seek.Maximum=1440;w.Seek.Value=565;
+                w.Notice.Visibility=Visibility.Collapsed;
+                ShotWindow(w,output,"cinema-header");
+                double originalWidth=w.Width;
+                w.Width=750;
+                header.Width=750;footer.Width=738;
+                w.Elapsed.Text="1:15:56";w.Total.Text="2:35:08";
+                w.FileTitle.Text=new string('W',110);
+                w.UpdateLayout();
+                Assert.True(w.EpisodeCaption.TranslatePoint(new Point(w.EpisodeCaption.ActualWidth,0),w.TopBar).X
+                    <=w.Actions.TranslatePoint(new Point(),w.TopBar).X,"Episode stays clear of controls");
+                Assert.True(w.Buttons.TranslatePoint(new Point(w.Buttons.ActualWidth,0),w.Transport).X
+                    <=w.TimePair.TranslatePoint(new Point(),w.Transport).X,"Transport stays clear of hour-long timestamps");
+                ShotWindow(w,output,"cinema-small");
+                w.Width=originalWidth;
+                scene.Children.Clear();
+                w.Shell.Children.Remove(scene);
+                head.Child=header;foot.Child=footer;
+            }
+            w.FloatChrome(false);
+            w.UpdateLayout();
+            Assert.True(w.InlineElapsed.Visibility==Visibility.Visible&&w.InlineElapsed.Text==w.Elapsed.Text,"Inline player timestamps restored");
+            w.SetPlayingTitle(null);
             Track[] tracks = [new(3, "Japanese · Stereo"), new(7, "Arabic · ASS")];
             w.UpdateLayout();
             var gear = Descendants<Button>(w.Views).Single(b=>b.Content is PhIcon {Kind:"gear-six"});

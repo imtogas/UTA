@@ -118,7 +118,7 @@ namespace UTA.Player
                 await Until("Space pauses",()=>state?.Paused==true);
                 var pausedAt=state!.Time;
                 var thumb=await Task.Run(()=>PreviewFrame(file,3));
-                Pass(thumb is {IsFrozen:true,PixelWidth:192}&&state.Paused&&Math.Abs(state.Time-pausedAt)<.1,"hover preview without seeking");
+                Pass(thumb is {IsFrozen:true,PixelWidth:224}&&state.Paused&&Math.Abs(state.Time-pausedAt)<.1,"hover preview without seeking");
                 Full();KeyPress(Key.Escape);
                 Pass(!full,"Escape exits fullscreen");
                 var original=RestoreBounds;

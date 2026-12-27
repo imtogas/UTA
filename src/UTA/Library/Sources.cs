@@ -39,8 +39,9 @@ internal sealed partial class Hub
     {
         var o=db.Options;
         void Change(bool watch=false){db.Put("main",o);if(watch)index.Watch(true);Reload();}
-        Say(L("إدارة مكتبة الوسائط الشخصية دون نقل ملفاتك.","Manage your personal media library."));
+        int start=body.Children.Count;
         Row(T(L("مجلداتك","Your folders"),18,"#F2F3F5",true),OutlinedAction("plus",L("إضافة مجلد","Add folder"),()=>FolderMenu()));
+        GroupOptions(start);
         foreach(var r in o.Roots.Where(r=>r.Kind!="subs"))Folder(r);
         var subRoots=o.Roots.Where(r=>r.Kind=="subs").ToArray();
         if(subRoots.Length>0)
@@ -52,9 +53,9 @@ internal sealed partial class Hub
         {
             var row=new DockPanel();
             var menu=PopupMenu();
-            void Option(string label,Action run)
+            void Option(string label,string icon,Action run)
             {
-                var item=new MenuItem{Header=label};
+                var item=new MenuItem{Header=label,Icon=new Ui.PhIcon{Kind=icon,Size=17}};
                 item.Click+=(_,_)=>{try{run();}catch(Exception ex){Notify(ex.Message,true);}};
                 menu.Items.Add(item);
             }
@@ -69,10 +70,10 @@ internal sealed partial class Hub
                 }
                 menu.Items.Add(type);
             }
-            Option(L("تعديل الاسم","Edit label"),()=>{if(Ask(Label(r.Kind),r.Label) is {Length:>0} title){o.Roots[o.Roots.IndexOf(r)]=r with{Label=title};Change();}});
-            Option(L("إعادة الفحص","Rescan folder"),()=>{index.Rescan(r.Path);Render();});
-            Option(L("فتح الموقع","Open folder location"),()=>{if(Directory.Exists(r.Path))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Path){UseShellExecute=true});});
-            Option(L("إزالة من المكتبة","Remove from library"),()=>{
+            Option(L("تعديل الاسم","Edit label"),"pencil-simple",()=>{if(Ask(Label(r.Kind),r.Label) is {Length:>0} title){o.Roots[o.Roots.IndexOf(r)]=r with{Label=title};Change();}});
+            Option(L("إعادة الفحص","Rescan folder"),"arrow-clockwise",()=>{index.Rescan(r.Path);Render();});
+            Option(L("فتح الموقع","Open folder location"),"folder-open",()=>{if(Directory.Exists(r.Path))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Path){UseShellExecute=true});});
+            Option(L("إزالة من المكتبة","Remove from library"),"trash",()=>{
                 if(!Confirm(L("إزالة المجلد من مكتبة UTA فقط؟ ستبقى ملفاتك على الجهاز.","Remove this folder from UTA only? Files on disk will stay in place.")))return;
                 o.Roots.Remove(r);Change(true);
             });
@@ -89,6 +90,7 @@ internal sealed partial class Hub
             info.Children.Add(T($"{TypeLabel(r.Kind)}   ·   {state}   ·   {count}",13,mint));
             row.Children.Add(info);body.Children.Add(Tile(row));
         }
+        start=body.Children.Count;
         Say(L("الفهرسة","Indexing"),18,"#F2F3F5");
         if(index.Error!="")Say(index.Error);
         Toggle(L("متابعة تغييرات المجلدات تلقائيًا","Automatic scanning"),o.Automatic,b=>{o.Automatic=b;db.Put("main",o);index.Watch();});
@@ -114,6 +116,7 @@ internal sealed partial class Hub
             }
             p.Children.Add(T(L("يمكن تعليق الفحص أثناء اللعب من الإعدادات العامة.","See General to pause scanning while gaming."),13,muted));
         });
+        GroupOptions(start);
     }
     void Credits()
     {

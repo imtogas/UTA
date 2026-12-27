@@ -199,9 +199,7 @@ namespace UTA.Library
         void UpdateSettings()
         {
             var panel=new StackPanel();
-            var card=Tile(panel,"#18212B");
-            card.BorderBrush=B("#303E4A");card.BorderThickness=new(1);
-            card.Margin=new(6,18,6,12);
+            var card=Ui.Glass.Group(panel);
             body.Children.Add(card);
             var heading=new DockPanel();
             var version=T("v"+AppInfo.Version,13,mint,true);
@@ -212,7 +210,7 @@ namespace UTA.Library
             panel.Children.Add(heading);
             var tools=new WrapPanel();
 #if UTA_RELEASE
-            Toggle(L("فحص التحديثات تلقائيًا","Automatically check for updates"),Owner.UpdatesEnabled,b=>Owner.UpdatesEnabled=b);
+            Toggle(L("فحص التحديثات تلقائيًا","Automatically check for updates"),Owner.UpdatesEnabled,b=>Owner.UpdatesEnabled=b,panel);
             panel.Children.Add(T(L("يفحص UTA الإصدارات العامة دون حساب. أنت تختار متى يبدأ التثبيت.",
                 "Checks public releases without signing in. You choose when to install."),14,muted));
             var check=Btn(L("فحص الآن","Check now"),()=>_=Owner.CheckRelease(true));

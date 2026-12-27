@@ -45,6 +45,33 @@ internal sealed partial class Hub
         tile.Unloaded+=(_,_)=>shelf.ScrollChanged-=Scrolled;
     }
 
+    internal static StackPanel LoadingLines()
+    {
+        var lines=new StackPanel{Margin=new(7,7,7,10),IsHitTestVisible=false};
+        foreach(double width in new[]{1,.82,.55})
+        {
+            var grid=new Grid{Height=9,Margin=new(0,4,0,4)};
+            grid.ColumnDefinitions.Add(new(){Width=new(width,GridUnitType.Star)});
+            grid.ColumnDefinitions.Add(new(){Width=new(1-width,GridUnitType.Star)});
+            grid.Children.Add(new Border{Background=Ui.Glass.Inset,CornerRadius=new(5)});
+            lines.Children.Add(grid);
+        }
+        return lines;
+    }
+
+    internal static WrapPanel SkeletonShelf(double width)
+    {
+        var shelf=new WrapPanel{IsHitTestVisible=false,MaxHeight=width*1.5+75,ClipToBounds=true};
+        for(int i=0;i<6;i++)
+        {
+            var card=new StackPanel{Width=width,Margin=new(10,3,10,8)};
+            card.Children.Add(new Border{Background=Placeholder,Height=width*1.5,CornerRadius=new(12)});
+            card.Children.Add(LoadingLines());
+            shelf.Children.Add(card);
+        }
+        return shelf;
+    }
+
     static readonly Brush Placeholder=CreatePlaceholder(false);
     static readonly Brush LandscapeSkeleton=CreatePlaceholder(true);
     // Two reusable drawings instead of per-tile timers or animated masks.
@@ -54,8 +81,8 @@ internal sealed partial class Hub
         var drawing=new DrawingGroup();
         using(var dc=drawing.Open())
         {
-            var baseLayer=new LinearGradientBrush(Color.FromRgb(30,33,40),Color.FromRgb(49,54,64),22);
-            baseLayer.GradientStops.Insert(1,new(Color.FromRgb(59,65,76),.42));
+            var baseLayer=new LinearGradientBrush(Color.FromRgb(36,27,40),Color.FromRgb(45,32,47),24);
+            baseLayer.GradientStops.Insert(1,new(Color.FromRgb(78,54,72),.42));
             dc.DrawRectangle(baseLayer,null,new Rect(0,0,160,h));
             var bar=new SolidColorBrush(Color.FromArgb(34,255,255,255));
             dc.DrawRoundedRectangle(bar,null,new Rect(13,h-39,103,8),4,4);
@@ -68,14 +95,34 @@ internal sealed partial class Hub
     }
 
     // During playback reuse local artwork only, without starting a video decoder.
-    internal Task<BitmapSource?> NextArtwork(QueuePlan plan,Asset file)
+    internal Task<BitmapSource?> NextArtwork(QueuePlan plan,Asset file,bool episodeList=false,bool backdrop=false)
     {
         bool safe=Done(file)||(!db.Options.HideSpoilers&&!db.Options.HideEpisodeImages);
-        if(safe&&previews.TryGetValue((file.Path,file.Stamp),out var image))
+        bool showFrame=safe||episodeList&&!db.Options.HideEpisodeImages;
+        if(!backdrop&&showFrame&&previews.TryGetValue((file.Path,file.Stamp),out var image))
             return Task.FromResult<BitmapSource?>(image);
         var paths=LandscapePaths(plan.Work,plan.Files.Values,file,safe);
+        if(episodeList&&showFrame)
+            paths=[Path.ChangeExtension(file.Path,".jpg"),Path.ChangeExtension(file.Path,".png"),..paths];
         return Task.Run(()=>paths.Where(p=>!string.IsNullOrWhiteSpace(p))
-            .Select(p=>DecodeArt(p!,200)).FirstOrDefault(b=>b!=null),lifetime.Token);
+            .Select(p=>DecodeArt(p!,backdrop?960:200)).FirstOrDefault(b=>b!=null),lifetime.Token);
+    }
+
+    internal Viewed? QueueView(Asset file)=>View(file);
+
+    internal Func<Asset,string> QueueLabels(QueuePlan plan)
+    {
+        var episodes=plan.Work.Data?.Episodes.Where(e=>e.Season>0&&e.Number>0)
+            .OrderBy(e=>e.Season).ThenBy(e=>e.Number).ToArray()??[];
+        bool byNumber=UseProviderNumbers(episodes,plan.Files.Values.Where(x=>x.Name.Season<0)
+            .Select(x=>x.Name.Episode).DefaultIfEmpty(1));
+        bool hide=db.Options.HideSpoilers;
+        return file=>{
+            if(file.Name.Episode<=0)return Path.GetFileNameWithoutExtension(file.Path);
+            var name=EpisodeLabel(file);
+            if((!hide||Done(file))&&Info(file,episodes,byNumber)?.Title is {Length:>0} title)name+="  ·  "+title;
+            return name;
+        };
     }
 
     void LoadLandscape(Border tile,Asset[] title,Asset file)
