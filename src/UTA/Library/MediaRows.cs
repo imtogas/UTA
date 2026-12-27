@@ -9,44 +9,66 @@ internal sealed partial class Hub
 {
     Grid ResumeCard(Asset[] title,Asset file,Border poster)
     {
-        poster.Height=168;
-        var preview=new Grid{Children={poster}};
-        preview.Children.Add(new Border{CornerRadius=new(10),IsHitTestVisible=false,
-            Background=new LinearGradientBrush(Color.FromArgb(0,0,0,0),Color.FromArgb(136,0,0,0),90)});
-        var play=new Border{Background=B("#BC111318"),BorderBrush=B("#ACFFFFFF"),BorderThickness=new(1),
-            Width=34,Height=34,CornerRadius=new(17),Margin=new(14,0,14,24),VerticalAlignment=VerticalAlignment.Bottom,
-            HorizontalAlignment=HorizontalAlignment.Right,Child=new PhIcon{Kind="play",Size=18,Foreground=Brushes.White,
-            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
-        preview.Children.Add(play);
+        poster.Height=184;
+        poster.CornerRadius=new(15);
+        var layout=new Grid{Width=328,Children={poster}};
+        var fade=new LinearGradientBrush(Color.FromArgb(18,6,8,12),Color.FromArgb(242,6,8,12),90);
+        fade.GradientStops.Insert(1,new(Color.FromArgb(15,6,8,12),.32));
+        fade.GradientStops.Insert(2,new(Color.FromArgb(169,6,8,12),.69));
+        layout.Children.Add(new Border{CornerRadius=new(15),Background=fade,BorderBrush=Glass.Edge,
+            BorderThickness=new(1),IsHitTestVisible=false});
+        var footer=new StackPanel{Margin=new(15,0,15,14),VerticalAlignment=VerticalAlignment.Bottom};
+        var line=new DockPanel{Margin=new(0,0,0,12)};
+        var play=Glass.Panel(new PhIcon{Kind="play",Size=20,Foreground=B(mint),
+            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center},new(0),22);
+        play.Width=play.Height=40;
+        play.VerticalAlignment=VerticalAlignment.Center;
+        play.Margin=new(0,0,12,0);
+        DockPanel.SetDock(play,Dock.Left);
+        line.Children.Add(play);
         var view=View(file);
         string subtitle=file.Name.Episode>0?EpisodeLabel(file):Label(file.Kind);
+        double progress=0;
         if(view is {Duration:>0,Seconds:>0})
         {
-            var bar=WatchLine(view.Seconds/view.Duration);
-            bar.VerticalAlignment=VerticalAlignment.Bottom;bar.Margin=new(12,0,12,12);preview.Children.Add(bar);
+            progress=view.Seconds/view.Duration;
             int left=(int)Math.Ceiling(Math.Max(0,view.Duration-view.Seconds)/60);
             subtitle+="   ·   "+L($"متبقي {left} د",$"{left} min left");
         }
         else subtitle+="   ·   "+L("التالي","Up next");
-        var heading=T(TitleOf(title),17,"#F5F8FC",true);
-        heading.TextWrapping=TextWrapping.NoWrap;heading.TextTrimming=TextTrimming.CharacterEllipsis;
-        heading.Margin=new(4,8,44,0);
-        var info=T(subtitle,13,muted);info.Margin=new(4,4,4,2);
-        var layout=new StackPanel{Width=290,Children={preview,heading,info}};
+        var labels=new StackPanel();
+        foreach(var text in new[]{T(TitleOf(title),17,"#FFFFFF",true),T(subtitle,13,"#DEE3ED")})
+        {
+            text.TextWrapping=TextWrapping.NoWrap;
+            text.TextTrimming=TextTrimming.CharacterEllipsis;
+            text.Margin=new(0,1,0,1);
+            labels.Children.Add(text);
+        }
+        line.Children.Add(labels);
+        footer.Children.Add(line);
+        if(progress>0)
+        {
+            var bar=WatchLine(progress);
+            bar.Margin=new(0);
+            footer.Children.Add(bar);
+        }
+        layout.Children.Add(footer);
         var tile=new Grid{Margin=new(6,6,6,8)};
         var start=Btn(layout,()=>Play(title,file,true));start.Margin=new(0);start.Padding=new(0);
         start.Background=Brushes.Transparent;start.ToolTip=TitleOf(title);
         tile.Children.Add(start);
         var menu=AttachTitleMenu(tile,title,true);
-        menu.HorizontalAlignment=HorizontalAlignment.Right;menu.VerticalAlignment=VerticalAlignment.Bottom;
-        menu.Background=Brushes.Transparent;menu.Margin=new(0,0,0,19);menu.Padding=new(8,2,8,5);
+        menu.HorizontalAlignment=HorizontalAlignment.Right;menu.VerticalAlignment=VerticalAlignment.Top;
+        menu.Background=Glass.Surface;menu.BorderBrush=Glass.Edge;menu.BorderThickness=new(1);
+        menu.Margin=new(11);menu.Padding=new(8,2,8,5);
         tile.Children.Add(menu);
+        Owner.CardMotion(tile);
         void Fit()
         {
             double width=body.ActualWidth;
             if(width<=0)return;
-            int columns=Math.Clamp((int)((width+22)/290),1,5);
-            layout.Width=Math.Clamp(Math.Floor(width/columns)-13,224,415);
+            int columns=Math.Clamp((int)((width+12)/320),1,5);
+            layout.Width=Math.Clamp(Math.Floor(width/columns)-14,240,448);
             poster.Height=Math.Round(layout.Width*9/16);
         }
         void Resize(object sender,SizeChangedEventArgs e)=>Fit();

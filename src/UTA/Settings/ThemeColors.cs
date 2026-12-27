@@ -7,9 +7,9 @@ namespace UTA.Settings;
 public static class ThemeColors
 {
     /// <summary>The app icon's rose, whatever the theme: the icon and the tray icon never change.</summary>
-    public const uint Brand = 0x65F6BF;
+    public const uint Brand = 0xFF5474;
     /// <summary>The app icon's plate, Kairos's window brown, whatever the theme.</summary>
-    public const uint BrandPlate = 0x050B19;
+    public const uint BrandPlate = 0x100D15;
 
     public static ThemePalette Current { get; private set; } = ThemePalette.From(ThemePalette.KairosSeed);
 

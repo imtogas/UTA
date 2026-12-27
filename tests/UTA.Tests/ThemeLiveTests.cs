@@ -140,15 +140,15 @@ public static class ThemeLiveTests
     });
 
     [Test]
-    public static void The_engine_takes_the_saved_theme_without_a_rebuild()
+    public static void The_engine_uses_genesis_without_a_rebuild()
     {
         var before = new AppSettings();
         var after = SettingsStore.Copy(before);
         after.Appearance.Theme = "custom";
-        Assert.Equal("custom", EngineApp.PaletteFor(after).Id, "the saved theme");
+        Assert.Equal("new-genesis", EngineApp.PaletteFor(after).Id, "legacy custom profile");
         Assert.True(!SettingsDiff.NeedsRebuild(before, after), "a theme change never rebuilds the pipeline");
         after.Appearance.Theme = "windows";
-        Assert.Equal("kairos", EngineApp.PaletteFor(after).Id, "a beta 76 theme reads as Kairos");
+        Assert.Equal("new-genesis", EngineApp.PaletteFor(after).Id, "legacy Windows profile");
     }
 
     [Test]
@@ -321,20 +321,17 @@ public static class ThemeLiveTests
     }
 
     [Test]
-    public static void The_loading_screen_draws_a_see_through_card_as_it_shows_on_the_window() => OnSta(() =>
+    public static void The_loading_screen_uses_genesis_even_with_legacy_settings() => OnSta(() =>
     {
         try
         {
-            // The custom theme's cards are a white veil: on the loading screen, with no window under them, as over the background.
-            var custom = ThemePalette.Discord(0x3366FF, 0xFF66AA);
-            ThemeColors.Use(custom);
-            uint surface = custom["Surface"];
-            uint want = ThemeColors.Mix(custom["Bg"] & 0xFFFFFF, surface & 0xFFFFFF, (surface >> 24) / 255.0);
+            ThemeColors.Use(ThemePalette.Discord(0x3366FF, 0xFF66AA));
+            uint want = ThemePalette.From(Genesis.Seed)["Surface"] & 0xFFFFFF;
             using var screen = LoadingScreen();
             foreach (var (what, x, y) in new[] { ("the side bar", 110, 400), ("a card", 300, 640) })
             {
                 uint drawn = (uint)screen.GetPixel(x, y).ToArgb() & 0xFFFFFF;
-                Assert.True(Near(drawn, want), $"{what} is #{drawn:X6}, the veil over the background is #{want:X6}");
+                Assert.True(Near(drawn, want), $"{what} is #{drawn:X6}, New Genesis surface is #{want:X6}");
             }
         }
         finally
@@ -344,31 +341,18 @@ public static class ThemeLiveTests
     });
 
     [Test]
-    public static void The_loading_screens_name_takes_the_accent_as_the_side_bars_does() => OnSta(() =>
+    public static void The_loading_screen_keeps_the_red_and_white_mark() => OnSta(() =>
     {
-        // Rose, or rose blended into the side bar: red well over blue (Kairos's cards, a purple pick's cards and its button are not).
-        static int Rose(System.Drawing.Bitmap b)
-        {
-            int n = 0;
-            for (int x = 58; x < 208; x++) // the wordmark, right of the small ring
-                for (int y = 22; y < 56; y++)
-                    if (b.GetPixel(x, y) is var p && p.R > p.B + 20)
-                        n++;
-            return n;
-        }
-        try
-        {
-            ThemeColors.Use(ThemePalette.From(ThemePalette.KairosSeed));
-            using (var kairos = LoadingScreen())
-                Assert.True(Rose(kairos) > 20, $"Kairos's name has its rose letters ({Rose(kairos)} pixels)");
-            ThemeColors.Use(Pick(0x9966CC));
-            using var purple = LoadingScreen();
-            Assert.Equal(0, Rose(purple), "no rose letter left in a purple pick");
-        }
-        finally
-        {
-            ThemeColors.Use(ThemePalette.From(ThemePalette.KairosSeed));
-        }
+        using var image = LoadingScreen();
+        int red=0,white=0;
+        for(int x=20;x<60;x++)
+            for(int y=20;y<60;y++)
+            {
+                var p=image.GetPixel(x,y);
+                if(p.R>190&&p.G<120&&p.B<150)red++;
+                if(p.R>230&&p.G>230&&p.B>230)white++;
+            }
+        Assert.True(red>20&&white>20,"Both colors of the UTA icon are present");
     });
 
     [Test]

@@ -28,27 +28,14 @@ public static class AppIconArt
     static Stream Asset(string name) => typeof(AppIconArt).Assembly.GetManifestResourceStream("Brand."+name)
         ?? throw new InvalidDataException(name);
 
-    public static void DrawMark(Graphics g, Color color, RectangleF box, bool genesis=false)
+    public static void DrawMark(Graphics g, RectangleF box)
     {
-        using var bytes = Asset("UTA-Mark.png");
+        using var bytes = Asset("UTA-Genesis.png");
         using var image = new Bitmap(bytes);
         var state = g.Save();
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        if(genesis)
-        {
-            // Tint only the small loading mark. Preserve the original two lobes and alpha.
-            int side=Math.Clamp((int)Math.Ceiling(box.Width),30,128);
-            using var mark=new Bitmap(image,side,side);
-            for(int y=0;y<side;y++)
-                for(int x=0;x<side;x++)
-                {
-                    var pixel=mark.GetPixel(x,y);
-                    mark.SetPixel(x,y,Color.FromArgb(pixel.A,pixel.G>213?Color.FromArgb(244,63,94):Color.White));
-                }
-            g.DrawImage(mark,box);
-        }
-        else g.DrawImage(image, box);
+        g.DrawImage(image, box);
         g.Restore(state);
     }
 

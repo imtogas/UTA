@@ -12,7 +12,7 @@ public partial class PlayerWindow
     TextBlock? info;
     void SetMiniControls()
     {
-        foreach(var control in new UIElement[]{volume,speed,shot})
+        foreach(var control in new UIElement[]{volume,speed,shot,quickButton})
             control.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         previousEpisode.Padding=nextEpisode.Padding=mini?new(4,6,4,6):new(8);
         Transport.Margin=mini?new(10,0,10,5):new(17,6,17,10);
@@ -43,6 +43,7 @@ public partial class PlayerWindow
     }
     void Headers()
     {
+        CloseQuick();
         panelButtons.Clear();
         foreach(var group in new[]{Actions,Buttons,Sound,Views,OpenActions})group.Children.Clear();
         Stage.FlowDirection=Pane.FlowDirection=Side.FlowDirection=OpenActions.FlowDirection=prefs.Arabic?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
@@ -96,7 +97,7 @@ public partial class PlayerWindow
         Btn(Actions,"x",L("إغلاق","Close"),Close);
         speaker=(PhIcon)Btn(Sound,"speaker-high",L("كتم الصوت","Mute"),()=>{if(engine!=null)engine.Cmd("cycle","mute");else {prefs.Mute=!prefs.Mute;speaker.Kind=prefs.Mute?"speaker-slash":"speaker-high";}}).Content;
         volume=new Slider{Minimum=0,Maximum=100,Value=prefs.Volume,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center,Width=94,Foreground=Brush("#65DFB2"),Focusable=false};
-        volume.ValueChanged+=(_,_)=>{ if(!syncing){prefs.Volume=volume.Value; engine?.Set("volume",Mpv.F(volume.Value));}};
+        volume.ValueChanged+=(_,_)=>{ if(!syncing){prefs.Volume=volume.Value; engine?.Set("volume",Mpv.F(volume.Value));VolumeHud();}};
         Sound.Children.Add(volume);
         previousEpisode=Btn(Buttons,"skip-back",L("السابق","Previous"),()=>Step(-1));
         Btn(Buttons,"arrow-counter-clockwise",L("رجوع 10 ثوانٍ","Back 10 s"),()=>JumpBy(-10));
@@ -106,7 +107,8 @@ public partial class PlayerWindow
         nextEpisode=Btn(Buttons,"skip-forward",L("التالي","Next"),()=>Step(1));
         speed=new Button{Content="1×",Style=(Style)FindResource("Bare"),ToolTip=TitleFor("view"),Focusable=false};
         speed.Click+=(_,_)=>Switch("view");Views.Children.Add(speed);
-        shot=Btn(Views,"camera",L("التقاط صورة","Screenshot"),()=>engine?.Cmd("screenshot","subtitles"));
+        quickButton=Btn(Views,"gear-six",L("إعدادات سريعة","Quick settings"),ToggleQuick);
+        shot=Btn(Views,"camera",L("التقاط صورة ونسخها (S)","Screenshot & copy (S)"),TakeScreenshot);
         miniToggle=Btn(Views,"app-window",L("المشغّل المصغر","Mini player"),Mini);
         Btn(Views,"corners-out",L("ملء الشاشة","Fullscreen")+"   F",Full);
         SetMiniControls();
@@ -133,7 +135,26 @@ public partial class PlayerWindow
         _=>L("الإعدادات المتقدمة","Advanced")
     };
     StackPanel? embeddedSettings;
-    StackPanel SettingsTarget=>embeddedSettings??Pane;
+    StackPanel? groupTarget;
+    StackPanel SettingsTarget=>groupTarget??embeddedSettings??Pane;
+    Expander PanelGroup(string header,bool expanded,Action build)
+    {
+        var host=SettingsTarget;
+        var panel=new StackPanel{Margin=new(0,2,0,0)};
+        var prev=groupTarget;
+        groupTarget=panel;
+        try{build();}
+        finally{groupTarget=prev;}
+        var expander=new Expander{
+            Header=header,
+            Foreground=Brush("#D8E6ED"),
+            Content=panel,
+            IsExpanded=expanded,
+            Margin=new(0,8,0,0)
+        };
+        host.Children.Add(expander);
+        return expander;
+    }
     internal void OpenSidePaneForTest(string name)=>Switch(name);
     internal PlayerPrefs PrefsForTest=>prefs;
     internal StackPanel SidePaneForTest=>Pane;
@@ -148,6 +169,7 @@ public partial class PlayerWindow
     }
     void Switch(string name)
     {
+        CloseQuick();
         if(embeddedSettings!=null){pane=name;DrawPane();Reveal(embeddedSettings);return;}
         if(mini)Mini();
         if(pane==name){HideSide();return;}
@@ -163,13 +185,18 @@ public partial class PlayerWindow
     void HideSide(object? sender=null,RoutedEventArgs? e=null)
     {
         CancelSubtitleJob();
+        groupTarget=null;
         if(engine!=null)engine.Inspecting=false;
         EndEmbeddedSettings();pane="";HighlightActivePane();Side.Visibility=Visibility.Collapsed;SettingsTarget.Children.Clear();Wake();
     }
     void DrawPane()
     {
         CancelSubtitleJob();
+        groupTarget=null;
         SettingsTarget.Children.Clear();
+        SampleHost.Child=null;
+        SampleHost.Visibility=Visibility.Collapsed;
+        sampleText=null;
         SideTitle.Text=TitleFor(pane);
         switch(pane)
         {
@@ -316,6 +343,7 @@ public partial class PlayerWindow
             if(files.Length>0)Files(files);
         },L("+ صوت","+ Audio"),()=>{foreach(string file in Pick())engine?.Cmd("audio-add",file,"select");});
         Tracks(L("الفصول","Chapters"),details?.Chapters??[],state?.Chapter??-1,"chapter",false);
+        AddSample();
         SubtitleSizeControl(compact:true);
         SubtitlePositionControl();
         var quickActions=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Margin=new(0,4,0,4)};
@@ -355,17 +383,95 @@ public partial class PlayerWindow
             Margin=new(0,8,0,0)
         });
     }
+    void SpeedControl()
+    {
+        double[] quickSpeeds=[.75,1,1.25,1.5,2];
+        double currentSpeed=state?.Speed??prefs.PlaybackSpeed;
+        var speedLabel=Label(L("السرعة","Speed")+"    \u200E"+Mpv.F(currentSpeed)+"×\u200E");
+        var speedPills=new System.Windows.Controls.Primitives.UniformGrid{Columns=5,Margin=new(0,0,0,4),FlowDirection=FlowDirection.LeftToRight};
+        var pillButtons=new List<(double Value,Button Button)>();
+        var speedSlider=new Slider{Minimum=.25,Maximum=4,Value=currentSpeed,IsSnapToTickEnabled=true,TickFrequency=.05,
+            FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
+        bool updatingSpeed=false;
+        void RefreshSpeedUi(double value)
+        {
+            speedLabel.Text=L("السرعة","Speed")+"    \u200E"+Mpv.F(value)+"×\u200E";
+            foreach(var (preset,btn) in pillButtons)
+            {
+                bool active=Math.Abs(preset-value)<0.01;
+                btn.Background=Brush(active?"#193331":"#22252B");
+                btn.Foreground=Brush(active?"#65DFB2":"#E4E9F1");
+                btn.BorderBrush=active?Brush("#65DFB2"):Brush("#343942");
+                btn.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
+            }
+        }
+        void ApplySpeed(double value)
+        {
+            if(updatingSpeed)return;
+            updatingSpeed=true;
+            try
+            {
+                prefs.PlaybackSpeed=value;
+                engine?.Set("speed",Mpv.F(value));
+                SavePrefs();
+                speedSlider.Value=value;
+                RefreshSpeedUi(value);
+            }
+            finally{updatingSpeed=false;}
+        }
+        foreach(double s in quickSpeeds)
+        {
+            double target=s;
+            var btn=Pill($"{Mpv.F(target)}×",Math.Abs(target-currentSpeed)<0.01,()=>ApplySpeed(target));
+            pillButtons.Add((target,btn));
+            speedPills.Children.Add(btn);
+        }
+        speedSlider.ValueChanged+=(_,_)=>ApplySpeed(speedSlider.Value);
+        SettingsTarget.Children.Add(speedPills);
+        SettingsTarget.Children.Add(speedSlider);
+    }
     void ViewPane()
     {
-        Range(L("السرعة","Speed"),.25,4,.05,state?.Speed??1,d=>engine?.Set("speed",Mpv.F(d)));
-        Pair(L("الإطار السابق","Previous frame"),()=>engine?.Cmd("frame-back-step"),L("الإطار التالي","Next frame"),()=>engine?.Cmd("frame-step"));
-        string[] aspects=["no","16:9","4:3","2.35","1:1"];
-        Choice(L("نسبة العرض","Aspect ratio"),[L("تلقائي","Auto"),"16:9","4:3","2.35:1","1:1"],Math.Max(0,Array.IndexOf(aspects,state?.Aspect)),i=>engine?.Set("video-aspect-override",aspects[i]));
-        Range(L("التكبير","Zoom"),-1,2,.05,state?.Zoom??0,d=>engine?.Set("video-zoom",Mpv.F(d)));
+        SpeedControl();
+
         Flag(L("دائمًا في المقدمة","Always on top"),Topmost,v=>Topmost=v);
-        Row(L("المشغّل المصغر","Mini player"),Mini);
-        Row(L("مجلد لقطات الشاشة","Screenshots folder"),()=>OpenPath(Path.Combine(folder,"Screenshots")));
-        Row(TitleFor("tracks"),()=>Switch("tracks"));
-        Label("Space   ·   ← →   ·   F   ·   Esc   ·   Ctrl + O   ·   Ctrl + / − / 0");
+        Pair(L("المشغّل المصغر","Mini player"),Mini,L("مجلد اللقطات","Screenshots"),()=>OpenPath(Path.Combine(folder,"Screenshots")));
+
+        var framePanel=new StackPanel{Margin=new(0,2,0,0)};
+        var stepPair=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Margin=new(0,4,0,2)};
+        foreach(var (label,action) in new[]{(L("الإطار السابق","Previous frame"),(Action)(()=>engine?.Cmd("frame-back-step"))),(L("الإطار التالي","Next frame"),()=>engine?.Cmd("frame-step"))})
+        {
+            var button=new Button{Content=label,Padding=new(5,9,5,9)};
+            button.Click+=(_,_)=>{try{action();}catch(Exception ex){Error(ex.Message);}};
+            stepPair.Children.Add(button);
+        }
+        framePanel.Children.Add(stepPair);
+        string[] aspects=["no","16:9","4:3","2.35","1:1"];
+        framePanel.Children.Add(new TextBlock{Text=L("نسبة العرض","Aspect ratio"),TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new(2,10,2,4),Foreground=Brush("#9CADBD")});
+        var aspectCombo=new ComboBox{ItemsSource=new[]{L("تلقائي","Auto"),"16:9","4:3","2.35:1","1:1"},
+            SelectedIndex=Math.Max(0,Array.IndexOf(aspects,state?.Aspect)),HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=33,MaxDropDownHeight=300};
+        aspectCombo.SelectionChanged+=(_,_)=>{if(aspectCombo.SelectedIndex>=0){engine?.Set("video-aspect-override",aspects[aspectCombo.SelectedIndex]);Shell.Focus();}};
+        framePanel.Children.Add(aspectCombo);
+        double currentZoom=state?.Zoom??0;
+        var zoomLabel=new TextBlock{Text=L("التكبير","Zoom")+"    "+Mpv.F(currentZoom),TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new(2,10,2,4),Foreground=Brush("#9CADBD")};
+        var zoomSlider=new Slider{Minimum=-1,Maximum=2,Value=currentZoom,IsSnapToTickEnabled=true,TickFrequency=.05,
+            FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
+        zoomSlider.ValueChanged+=(_,_)=>{zoomLabel.Text=L("التكبير","Zoom")+"    "+Mpv.F(zoomSlider.Value);engine?.Set("video-zoom",Mpv.F(zoomSlider.Value));};
+        framePanel.Children.Add(zoomLabel);
+        framePanel.Children.Add(zoomSlider);
+        var resetZoom=new Button{Content=L("إعادة التكبير","Reset zoom"),Background=Brush("#22252B"),Padding=new(10,8,10,8),Margin=new(0,8,0,2)};
+        resetZoom.Click+=(_,_)=>{zoomSlider.Value=0;engine?.Set("video-zoom","0");};
+        framePanel.Children.Add(resetZoom);
+        bool hasFrameEdits=Math.Abs(currentZoom)>0.01||(state?.Aspect is {Length:>0}&&state.Aspect!="no");
+        SettingsTarget.Children.Add(new Expander{
+            Header=L("الإطار والتكبير","Frame & zoom"),
+            Foreground=Brush("#D8E6ED"),
+            Content=framePanel,
+            IsExpanded=hasFrameEdits,
+            Margin=new(0,8,0,0)
+        });
+        var shortcuts=Label("Space  ·  ← →  ·  F  ·  Esc  ·  Ctrl+O  ·  Ctrl + / − / 0");
+        shortcuts.FlowDirection=FlowDirection.LeftToRight;
+        shortcuts.TextAlignment=TextAlignment.Center;
     }
 }

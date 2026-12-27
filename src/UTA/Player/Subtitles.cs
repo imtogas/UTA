@@ -113,6 +113,7 @@ public partial class PlayerWindow
         prefs.SubtitleScale=value;
         if(engine!=null)subtitleSize.Request(value,Environment.TickCount64);
         engine?.Set("sub-scale",Mpv.F(value));
+        RefreshSample();
         SavePrefs();
         if(showFeedback)Feedback(L("حجم الترجمة  ","Subtitle size  ")+Math.Round(value*100)+"%");
     }
@@ -140,6 +141,7 @@ public partial class PlayerWindow
     }
     void SetSubtitlePrefs(bool applyDefaults=false)
     {
+        RefreshSample();
         string paths="sub;subs;Subs;Subtitles;subtitles";
         if(prefs.SubtitleFolder.Length>0)paths+=";"+prefs.SubtitleFolder;
         if(prefs.SubtitleFolder.Length>0)engine?.Set("sub-file-paths",paths);
@@ -294,7 +296,9 @@ public partial class PlayerWindow
     void SubtitlePane()
     {
         Row("‹  "+TitleFor("tracks"),()=>Switch("tracks"));
+        AddSample(pin:true);
         AssOverrideControl();
+        SubtitleSizeControl(compact:true);
 
         Label(L("الخط","Font"),true);
         string[] fontValues=["","IBM Plex Sans Arabic","Segoe UI","Arial","Tahoma","Cairo","Noto Sans Arabic","Inter"];

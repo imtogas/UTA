@@ -7,32 +7,10 @@ namespace UTA.Library;
 
 internal sealed partial class Hub
 {
-    CheckBox themeSwitch=null!;
-    internal void SetGenesis(bool enabled)
-    {
-        if(enabled==Genesis.Enabled)return;
-        try{Genesis.Select(enabled);}
-        catch(Exception e)when(e is IOException or UnauthorizedAccessException)
-        {
-            themeSwitch.IsChecked=Genesis.Enabled;
-            Render();Notify(e.Message,true);return;
-        }
-        // Refresh a hidden capture window before Windows restores its previous frame.
-        try{
-            if(EventWaitHandle.TryOpenExisting(AppInfo.SettingsShowEvent+".appearance",out var signal))
-                using(signal)signal.Set();
-        }catch(UnauthorizedAccessException){ /* Activation also checks the saved theme. */ }
-        themeSwitch.IsChecked=enabled;
-        Owner.RefreshTheme();
-        var offset=scroll.VerticalOffset;
-        builtSettingsRail=null;lastRail=null;
-        Render();RestoreScroll(offset);
-    }
-
     void GenesisBanner(Asset[]? title)
     {
         var art=new ImageBrush(Genesis.Stage){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top,AlignmentX=AlignmentX.Center};
-        var hero=new Border{CornerRadius=new(16),Background=art,Margin=new(7,5,7,14),FlowDirection=FlowDirection.LeftToRight};
+        var hero=new Border{CornerRadius=new(16),BorderThickness=new(1),BorderBrush=Glass.Edge,Background=art,Margin=new(7,5,7,14),FlowDirection=FlowDirection.LeftToRight};
         var shade=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(1,0)};
         shade.GradientStops.Add(new(Color.FromArgb(225,14,8,18),0));
         shade.GradientStops.Add(new(Color.FromArgb(148,14,8,18),.39));
@@ -54,7 +32,9 @@ internal sealed partial class Hub
             if(string.IsNullOrEmpty(year)&&file.Name.Year>0)year=file.Name.Year.ToString();
             facts=string.Join("   ·   ",new[]{Label(file.Kind),year,file.Name.Episode>0?file.Name.Slot:null}.Where(x=>!string.IsNullOrEmpty(x)));
         }
-        text.Children.Add(T(facts,14,"#E7DDEA"));
+        var caption=T(facts,14,"#E7DDEA");
+        if(title==null)caption.FlowDirection=FlowDirection.LeftToRight;
+        text.Children.Add(caption);
         if(title!=null){
             var actions=new WrapPanel{Margin=new(0,10,0,0)};
             var start=IconAction("play",current!=null?L("استئناف","Resume"):L("تشغيل","Play"),()=>Play(title,null),true);

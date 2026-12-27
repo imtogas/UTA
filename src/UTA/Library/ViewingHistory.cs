@@ -83,7 +83,7 @@ internal sealed partial class Hub
         entries=entries.OrderByDescending(f=>history[f.Path].At).ToList();
         var keys=entries.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         selectedHistory.IntersectWith(keys);
-        var remove=Btn(L("حذف المحدد","Delete selected"),()=>ChangeHistory(()=>viewing.Delete(selectedHistory.ToArray())));
+        var remove=IconAction("trash",L("حذف المحدد","Delete selected"),()=>ChangeHistory(()=>viewing.Delete(selectedHistory.ToArray())));
         remove.IsEnabled=selectedHistory.Count>0;
         var picked=T("",13,muted);
         void Selection()
@@ -92,13 +92,14 @@ internal sealed partial class Hub
             picked.Text=selectedHistory.Count==0?"":selectedHistory.Count+" "+L("محدد","selected");
         }
         Selection();
-        var clear=Btn(L("مسح السجل","Clear history"),()=>{
+        var clear=IconAction("trash",L("مسح السجل","Clear history"),()=>{
             if(Confirm(L("مسح سجل المشاهدة بالكامل مع الاحتفاظ بمواضع التوقف؟","Clear all watch history and keep resume positions?")))
                 ChangeHistory(viewing.Clear);
         });
         clear.Foreground=B("#F3A7AD");clear.BorderBrush=B("#46515F");clear.BorderThickness=new(1);clear.Background=Brushes.Transparent;
+        if(clear.Content is StackPanel clearContent && clearContent.Children[0] is UTA.Ui.PhIcon clearIcon)clearIcon.Foreground=B("#F3A7AD");
         var tools=new WrapPanel();
-        tools.Children.Add(Btn(selectingHistory?L("تم","Done"):L("تحديد","Select"),()=>{
+        tools.Children.Add(IconAction(selectingHistory?"check":"check-square",selectingHistory?L("تم","Done"):L("تحديد","Select"),()=>{
             selectingHistory=!selectingHistory;selectedHistory.Clear();Render();
         }));
         if(selectingHistory)

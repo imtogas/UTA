@@ -163,15 +163,11 @@ public static class WorkspacePreviewTests
             using(var file=File.Create(Path.Combine(output,"rename.png")))encoder.Save(file);
             dialog.Close();
         }
-        Assert.True(!Ui.Genesis.Enabled,"Classic by default");
-        hub.SetGenesis(true);
-        Assert.True(Ui.Genesis.Enabled && !Ui.Genesis.Sync(),"Theme saved");
+        Assert.Equal(Color.FromRgb(255,84,116),Ui.Genesis.Brush("#65DFB2").Color,"New Genesis is always active");
         hub.Open("library");Shot("genesis-library");
         w.Section("lang");hub.Open("home");Shot("genesis-ar");
         w.Width=780;hub.Open("library");Shot("genesis-small");w.Width=1100;
         w.Section("lang");w.Section("player");Shot("genesis-player");
-        hub.SetGenesis(false);
-        Assert.True(!Ui.Genesis.Enabled && !Ui.Genesis.Sync(),"Return to classic");
         hub.Open("home");
         hub.Open("later");Shot("later22");
         hub.Episodes(path);Shot("details22");

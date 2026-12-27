@@ -41,11 +41,9 @@ public partial class PlayerWindow
             Shell.Children.Remove(Transport);
             Shell.Children.Remove(Alerts);
             Stage.Children.Remove(Side);
-            var header=new Border{Child=TopBar,CornerRadius=new(15),Background=Brush("#DB101217"),
-                BorderBrush=Brush("#3FFFFFFF"),BorderThickness=new(1)};
+            var header=Ui.Glass.Panel(TopBar,new(0));
             var footer=new StackPanel{Children={Alerts,Transport}};
-            var panel=new Border{Child=Side,CornerRadius=new(16),Padding=new(3),
-                Background=Brush("#181A1E"),BorderBrush=Brush("#303238"),BorderThickness=new(1)};
+            var panel=Ui.Glass.Panel(Side,new(3));
             Side.Background=Brushes.Transparent;Side.BorderThickness=new(0);
             FileTitle.FontSize=17;FileTitle.FontWeight=FontWeights.SemiBold;FileTitle.Foreground=Brushes.White;
             upper=Layer(header);lower=Layer(footer);drawer=Layer(panel);
@@ -65,7 +63,7 @@ public partial class PlayerWindow
                 Shell.Children.Remove(layer);
             }
             upper=lower=drawer=null;
-            Side.Background=Brush("#181A1E");Side.BorderThickness=new(1,0,0,0);
+            Side.Background=Ui.Glass.Surface;Side.BorderThickness=new(1,0,0,0);
             FileTitle.FontSize=13;FileTitle.FontWeight=FontWeights.Normal;FileTitle.Foreground=Brush("#BBC6D6");
             // The library spans all four rows and must remain above the restored player.
             int index=Shell.Children.IndexOf(Stage);

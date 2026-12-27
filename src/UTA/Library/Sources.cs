@@ -42,8 +42,12 @@ internal sealed partial class Hub
         Say(L("إدارة مكتبة الوسائط الشخصية دون نقل ملفاتك.","Manage your personal media library."));
         Row(T(L("مجلداتك","Your folders"),18,"#F2F3F5",true),OutlinedAction("plus",L("إضافة مجلد","Add folder"),()=>FolderMenu()));
         foreach(var r in o.Roots.Where(r=>r.Kind!="subs"))Folder(r);
-        Say(L("مجلدات الترجمة","Subtitle folders"),18,"#F2F3F5");
-        foreach(var r in o.Roots.Where(r=>r.Kind=="subs"))Folder(r);
+        var subRoots=o.Roots.Where(r=>r.Kind=="subs").ToArray();
+        if(subRoots.Length>0)
+        {
+            Say(L("مجلدات الترجمة","Subtitle folders"),18,"#F2F3F5");
+            foreach(var r in subRoots)Folder(r);
+        }
         void Folder(Root r)
         {
             var row=new DockPanel();
@@ -85,21 +89,31 @@ internal sealed partial class Hub
             info.Children.Add(T($"{TypeLabel(r.Kind)}   ·   {state}   ·   {count}",13,mint));
             row.Children.Add(info);body.Children.Add(Tile(row));
         }
-        Row(Btn(L("ربط مجلد عمل واحد بمجلد ترجماته","Pair one show's folder with its subtitles"),()=>{
-            if(PickFolder() is not {} video || PickFolder() is not {} subs || video.Equals(subs,StringComparison.OrdinalIgnoreCase))return;
-            if(!Confirm(video+"\n↔\n"+subs+"\n"+L("هل المجلدان للعمل نفسه؟","Both folders for the same title?")))return;
-            var existing=o.Roots.FirstOrDefault(x=>x.Path==video);
-            if(existing?.Kind=="subs" || o.Roots.Any(x=>x.Path==subs&&x.Kind!="subs"))return;
-            if(existing==null)o.Roots.Add(new(video,"anime",Path.GetFileName(video)));
-            o.Roots.RemoveAll(x=>x.Path==subs);o.Roots.Add(new(subs,"subs",Path.GetFileName(subs),video));Change(true);
-        }));
         Say(L("الفهرسة","Indexing"),18,"#F2F3F5");
         if(index.Error!="")Say(index.Error);
         Toggle(L("متابعة تغييرات المجلدات تلقائيًا","Automatic scanning"),o.Automatic,b=>{o.Automatic=b;db.Put("main",o);index.Watch();});
-        Say(L("يمكن تعليق الفحص أثناء اللعب من الإعدادات العامة.","See General to pause scanning while gaming."));
-        if(db.All<Revision>().Any(x=>x.Value.Hidden))
-            Row(Btn(L("إظهار الأعمال المخفية","Restore hidden titles"),()=>{foreach(var x in db.All<Revision>().Where(x=>x.Value.Hidden))db.Put(x.Key,x.Value with{Hidden=false});Reload();}));
-        Toggle(L("تعليق الفهرسة","Pause indexing"),o.Pause,value=>{o.Pause=value;db.Put("main",o);});
+        SettingsGroup(L("خيارات الفهرسة المتقدمة","Advanced indexing"),o.Pause||index.Error!="",p=>{
+            var pairBtn=Btn(L("ربط مجلد عمل واحد بمجلد ترجماته","Pair one show's folder with its subtitles"),()=>{
+                if(PickFolder() is not {} video || PickFolder() is not {} subs || video.Equals(subs,StringComparison.OrdinalIgnoreCase))return;
+                if(!Confirm(video+"\n↔\n"+subs+"\n"+L("هل المجلدان للعمل نفسه؟","Both folders for the same title?")))return;
+                var existing=o.Roots.FirstOrDefault(x=>x.Path==video);
+                if(existing?.Kind=="subs" || o.Roots.Any(x=>x.Path==subs&&x.Kind!="subs"))return;
+                if(existing==null)o.Roots.Add(new(video,"anime",Path.GetFileName(video)));
+                o.Roots.RemoveAll(x=>x.Path==subs);o.Roots.Add(new(subs,"subs",Path.GetFileName(subs),video));Change(true);
+            });
+            pairBtn.HorizontalAlignment=HorizontalAlignment.Left;
+            pairBtn.Margin=new(6,4,6,4);
+            p.Children.Add(pairBtn);
+            Toggle(L("تعليق الفهرسة","Pause indexing"),o.Pause,value=>{o.Pause=value;db.Put("main",o);},p);
+            if(db.All<Revision>().Any(x=>x.Value.Hidden))
+            {
+                var restoreBtn=Btn(L("إظهار الأعمال المخفية","Restore hidden titles"),()=>{foreach(var x in db.All<Revision>().Where(x=>x.Value.Hidden))db.Put(x.Key,x.Value with{Hidden=false});Reload();});
+                restoreBtn.HorizontalAlignment=HorizontalAlignment.Left;
+                restoreBtn.Margin=new(6,4,6,4);
+                p.Children.Add(restoreBtn);
+            }
+            p.Children.Add(T(L("يمكن تعليق الفحص أثناء اللعب من الإعدادات العامة.","See General to pause scanning while gaming."),13,muted));
+        });
     }
     void Credits()
     {

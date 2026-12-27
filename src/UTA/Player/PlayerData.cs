@@ -106,6 +106,7 @@ internal sealed class PlayerPrefs
     public double Volume {get;set;}=70;
     public bool Mute {get;set;}
     public bool Next {get;set;}=true;
+    public bool AutoSkipIntro {get;set;}
     public bool Resume {get;set;}=true;
     public bool SeekPreview {get;set;}=true;
     public bool ArabicFirst {get;set;}=true;

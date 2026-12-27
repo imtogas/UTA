@@ -1,14 +1,16 @@
-# UTA 2.1.4
+# UTA 2.1.5
 
-## Player and subtitles
-- Adjust subtitle size with Ctrl + plus, Ctrl + minus and Ctrl + 0. Rapid presses stay in sync with the player. Choose quick sizes and positions, fonts, bold text, colors, backgrounds and outlines. Resize ASS subtitles while retaining their styling, or opt into custom styling and ignore file formatting.
-- Switch audio and subtitle tracks in a refreshed panel with grouped timing controls, reset sync, active section indicators and updated New Genesis colors.
+## New Genesis
+- New Genesis is now the only theme across the library, player and Capture, including existing installations and portable copies. The old theme switch has been removed.
+- The app icon now uses the red and white UTA mark. Glass panels and subtle pointer effects follow Windows animation preferences.
 
-## Library
-- Search with Ctrl + F and clear the query with Esc. Review compact file actions in Fix Match, organized title settings and validation for timing and episode offsets.
-- Open the backup folder after exporting and use updated Arabic and English controls.
+## Library and player
+- Hover over a poster for a quick preview, open details over the library and resume from redesigned Continue Watching cards.
+- See the next episode with local artwork during the countdown. Adjust quality, audio and subtitles from the playback bar and preview subtitle styling.
+- Hold Space or the video to play at 2×, then release to return to the previous speed. See chapter markers, optionally skip marked intros with Undo and press S to save and copy a screenshot.
+- Find playback, video and subtitle controls together in a simpler settings layout.
 
 ## Updating
-Use Settings → General → UTA updates → Check now, or install UTA-2.1.4-Setup.exe. Finish recording, save your replay and exit Capture before updating. Portable users should keep UserData and update manually.
+Use Settings → General → UTA updates → Check now, or install UTA-2.1.5-Setup.exe. Finish recording, save your replay and exit Capture before updating. Portable users should keep UserData and update manually.
 
 Windows 11 x64. The installer is unsigned. Verify manual downloads against SHA256SUMS.txt. See RELEASE-GUIDE.md and UPSTREAM-SOURCES.md for prerequisites and outstanding rights and dependency reviews. This independent fan project is not affiliated with One Piece or its rights holders.

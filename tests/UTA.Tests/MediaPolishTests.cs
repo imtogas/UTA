@@ -226,6 +226,101 @@ public static class MediaPolishTests
         Assert.Equal("#B3000000", loaded.Background, "Roundtrip Background");
     }
 
+    [Test]
+    public static void Seek_chapter_lookup_and_skip_chapter_names()
+    {
+        Track[] chapters =
+        [
+            new(0, "1   Prologue", "Prologue", Start: 0),
+            new(1, "2   OP1", "OP1", Start: 45),
+            new(2, "3   Main Part", "Main Part", Start: 135),
+            new(3, "4   Ending Theme", "Ending Theme", Start: 1260),
+        ];
+        Assert.Equal("", PlayerWindow.ChapterAt(null, 10), "Null chapters");
+        Assert.Equal("", PlayerWindow.ChapterAt([], 10), "Empty chapters");
+        Assert.Equal("Prologue", PlayerWindow.ChapterAt(chapters, 0), "Start of first chapter");
+        Assert.Equal("OP1", PlayerWindow.ChapterAt(chapters, 90), "Inside second chapter");
+        Assert.Equal("Main Part", PlayerWindow.ChapterAt(chapters, 135), "Exact boundary");
+        Assert.Equal("Ending Theme", PlayerWindow.ChapterAt(chapters, 1400), "Past last start");
+        Assert.Equal("", PlayerWindow.ChapterAt([new(0, "1   Unknown", "Unknown", Start: 30)], 10), "Before first chapter");
+
+        string[] intros = ["intro", "opening", "Opening Theme", "opening credits", "Intro Theme", "op", "OP1", "op2", "المقدمة", "شارة البداية", "البداية"];
+        foreach (var name in intros)
+            Assert.Equal(1, PlayerWindow.ChapterKind([new(0, name, name)], 0), $"Intro match for {name}");
+
+        string[] outros = ["ending", "Ending Theme", "end credits", "credits", "Outro", "ed", "ED1", "ed2", "شارة النهاية", "النهاية"];
+        foreach (var name in outros)
+            Assert.Equal(2, PlayerWindow.ChapterKind([new(0, name, name)], 0), $"Outro match for {name}");
+
+        Assert.Equal(0, PlayerWindow.ChapterKind([new(0, "Episode", "Episode")], 0), "Regular chapter");
+        Assert.Equal(0, PlayerWindow.ChapterKind(chapters, -1), "Negative index");
+        Assert.Equal(0, PlayerWindow.ChapterKind(chapters, chapters.Length), "Out of bounds index");
+    }
+
+    [Test]
+    public static void Seek_chapter_marker_fractions_filter_bounds_and_order()
+    {
+        Track[] chapters =
+        [
+            new(0, "Start", "Start", Start: 0),
+            new(1, "OP", "OP", Start: 90),
+            new(2, "Main", "Main", Start: 600),
+            new(3, "Dup", "Dup", Start: 90),
+            new(4, "End", "End", Start: 1200),
+            new(5, "Past", "Past", Start: 1500),
+        ];
+        Assert.Equal(0, PlayerWindow.ChapterMarkerFractions(null, 1200).Length, "Null chapters");
+        Assert.Equal(0, PlayerWindow.ChapterMarkerFractions(chapters, 0).Length, "Zero duration");
+        var marks = PlayerWindow.ChapterMarkerFractions(chapters, 1200);
+        Assert.Equal(2, marks.Length, "Only interior distinct chapters");
+        Assert.True(Math.Abs(marks[0] - 0.075) < 0.001, "First marker fraction");
+        Assert.True(Math.Abs(marks[1] - 0.5) < 0.001, "Second marker fraction");
+    }
+
+    [Test]
+    public static void Hold_speed_state_boosts_to_2x_and_restores_previous_speed()
+    {
+        var hold = new HoldSpeedState();
+        var (activated, target) = hold.Begin(1.25);
+        Assert.True(activated && Math.Abs(target - 2.0) < 0.001, "Boosts 1.25x to 2x");
+        Assert.True(hold.Active, "Hold becomes active");
+        var (repeat, _) = hold.Begin(2.0);
+        Assert.True(!repeat, "Repeated begin does not overwrite previous speed");
+        var (restored, prev) = hold.End();
+        Assert.True(restored && Math.Abs(prev - 1.25) < 0.001, "Restores original 1.25x speed");
+        Assert.True(!hold.Active && !hold.End().Restored, "Second end is a no-op");
+
+        var fast = new HoldSpeedState();
+        var (_, fastTarget) = fast.Begin(2.5);
+        Assert.True(Math.Abs(fastTarget - 2.5) < 0.001, "Does not slow down speeds above 2x");
+    }
+
+    [Test]
+    public static void Auto_skip_intro_triggers_once_per_chapter()
+    {
+        Assert.True(PlayerWindow.ShouldAutoSkipIntro(true, 1, 0, 3, "ep1.mkv", null, -1), "Skips intro chapter");
+        Assert.True(!PlayerWindow.ShouldAutoSkipIntro(false, 1, 0, 3, "ep1.mkv", null, -1), "Disabled does not skip");
+        Assert.True(!PlayerWindow.ShouldAutoSkipIntro(true, 2, 0, 3, "ep1.mkv", null, -1), "Does not auto-skip outro");
+        Assert.True(!PlayerWindow.ShouldAutoSkipIntro(true, 1, 2, 3, "ep1.mkv", null, -1), "Does not skip last chapter");
+        Assert.True(!PlayerWindow.ShouldAutoSkipIntro(true, 1, 0, 3, "ep1.mkv", "ep1.mkv", 0), "Does not re-skip same chapter");
+        Assert.True(PlayerWindow.ShouldAutoSkipIntro(true, 1, 0, 3, "ep2.mkv", "ep1.mkv", 0), "Skips intro on next episode");
+    }
+
+    [Test]
+    public static void Mouse_hold_consumes_only_its_own_click()
+    {
+        var hold = new HoldSpeedState();
+        hold.NewMousePress();
+        hold.Begin(1.25, fromMouse: true);
+        Assert.True(hold.MousePressConsumed, "MouseClick before MouseUp must not pause");
+        hold.End();
+        Assert.True(hold.MousePressConsumed, "Leaving the surface cannot turn a hold into a tap");
+        hold.NewMousePress();
+        Assert.True(!hold.MousePressConsumed, "Next click must work");
+        hold.Begin(1.25);
+        Assert.True(!hold.MousePressConsumed, "Space does not consume mouse clicks");
+    }
+
     static Asset Episode(int number,string part="")=>new($"test-{number}.mkv","","anime",1,1,default,
         new MediaName("Example",2026,1,number,number,part,"","",""));
 

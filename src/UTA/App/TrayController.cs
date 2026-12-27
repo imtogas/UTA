@@ -231,7 +231,7 @@ public sealed class TrayController : IDisposable
                     g.FillEllipse(brush, 10, 10, 12, 12);
                     break;
                 default:
-                    AppIconArt.DrawMark(g, accent, new RectangleF(0, 0, size, size));
+                    AppIconArt.DrawMark(g, new RectangleF(0, 0, size, size));
                     if (kind is "saved" or "error") g.FillEllipse(brush, 22, 22, 8, 8);
                     break;
             }

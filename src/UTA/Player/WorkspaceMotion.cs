@@ -27,10 +27,23 @@ public partial class PlayerWindow
     {
         if(!MotionAllowed||sender is not System.Windows.Controls.Button button||
             button.Template.FindName("Face",button) is not FrameworkElement face)return;
-        var transform=new TranslateTransform();
+        var transform=new ScaleTransform();
+        face.RenderTransformOrigin=new(.5,.5);
         face.RenderTransform=transform;
-        transform.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(0,1.5,TimeSpan.FromMilliseconds(65))
-            {AutoReverse=true,FillBehavior=FillBehavior.Stop});
+        var down=new DoubleAnimation(1,.96,TimeSpan.FromMilliseconds(75))
+            {AutoReverse=true,FillBehavior=FillBehavior.Stop,EasingFunction=new QuadraticEase()};
+        transform.BeginAnimation(ScaleTransform.ScaleXProperty,down);
+        transform.BeginAnimation(ScaleTransform.ScaleYProperty,down);
+    }
+    internal void CardMotion(FrameworkElement card)
+    {
+        if(!MotionAllowed)return;
+        var lift=new TranslateTransform();
+        card.RenderTransform=lift;
+        void Move(double y)=>lift.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(y,TimeSpan.FromMilliseconds(160)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});
+        card.MouseEnter+=(_,_)=>Move(-3);
+        card.MouseLeave+=(_,_)=>Move(0);
     }
     bool dismissing;
     bool fadingControls;
@@ -64,7 +77,7 @@ public partial class PlayerWindow
         var fade=new DoubleAnimation(1,0,duration);
         fade.Completed+=(_,_)=>{
             if(!fadingControls)return;
-            if(dragging||pane!=""||state?.Paused!=false||Transport.IsMouseOver||TopBar.IsMouseOver||volume.IsMouseCaptureWithin)Wake();
+            if(QuickVisible||dragging||pane!=""||state?.Paused!=false||Transport.IsMouseOver||TopBar.IsMouseOver||volume.IsMouseCaptureWithin)Wake();
             else Collapse();
         };
         TopBar.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,duration));

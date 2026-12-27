@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using UTA.Ui;
 
 namespace UTA.Player;
 
@@ -40,8 +42,12 @@ public partial class PlayerWindow
     {
         if(embeddedSettings==null)
         {
-            Pair(L("الصورة","Picture"),()=>Switch("basic-video"),L("الصوت والترجمة","Audio & subtitles"),()=>Switch("basic-audio"));
-            Pair(L("التشغيل","Playback"),()=>Switch("basic-playback"),L("متقدم","Advanced"),()=>Switch("advanced"));
+            var nav=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Margin=new(0,0,0,4)};
+            nav.Children.Add(Pill(L("الصورة","Picture"),pane is "basic" or "basic-video",()=>Switch("basic-video")));
+            nav.Children.Add(Pill(L("الصوت والترجمة","Audio & subtitles"),pane=="basic-audio",()=>Switch("basic-audio")));
+            nav.Children.Add(Pill(L("التشغيل","Playback"),pane=="basic-playback",()=>Switch("basic-playback")));
+            nav.Children.Add(Pill(L("متقدم","Advanced"),pane=="advanced",()=>Switch("advanced")));
+            SettingsTarget.Children.Add(nav);
         }
         if(pane is "basic" or "basic-video")
         {
@@ -69,35 +75,53 @@ public partial class PlayerWindow
             Range(L("مستوى الصوت","Volume"),0,100,1,prefs.Volume,val=>{
                 prefs.Volume=val;engine?.Set("volume",Mpv.F(val));
             });
-            Range(L("تأخير الصوت (ث)","Audio delay (s)"),-5,5,.05,state?.AudioDelay??prefs.AudioDelay,val=>{
-                if(state?.Path is {Length:>0})engine?.TrackOption("audio-delay",Mpv.F(val));
-                else prefs.AudioDelay=val;
-            });
             Label(L("الترجمات","Subtitles"),true);
             Languages("closed-captioning",L("لغة الترجمة المفضّلة","Preferred subtitle language"),prefs.Languages,val=>{
                 prefs.Languages=val;engine?.Set("slang",prefs.SubtitleLanguage());
             });
             Flag(L("العربية أولًا","Arabic first"),prefs.ArabicFirst,val=>{prefs.ArabicFirst=val;engine?.Set("slang",prefs.SubtitleLanguage());});
-            SubtitleSizeControl();
-            Range(L("تأخير الترجمة (ث)","Subtitle delay (s)"),-30,30,.1,state?.SubDelay??prefs.SubtitleDelay,val=>{
-                if(state?.Path is {Length:>0})engine?.TrackOption("sub-delay",Mpv.F(val));
-                else prefs.SubtitleDelay=val;
+            AddSample();
+            SubtitleSizeControl(compact:true);
+            Pair(L("مظهر الترجمة","Subtitle style"),()=>Switch("subtitles"),L("تفاصيل الترجمات والمسارات","Subtitle & track details"),()=>Switch("tracks"));
+            bool hasTimingEdit=Math.Abs(state?.AudioDelay??prefs.AudioDelay)>0.01||Math.Abs(state?.SubDelay??prefs.SubtitleDelay)>0.01;
+            PanelGroup(L("التوقيت والمظهر المتقدم","Timing & advanced styling"),hasTimingEdit,()=>{
+                Range(L("تأخير الصوت (ث)","Audio delay (s)"),-5,5,.05,state?.AudioDelay??prefs.AudioDelay,val=>{
+                    if(state?.Path is {Length:>0})engine?.TrackOption("audio-delay",Mpv.F(val));
+                    else prefs.AudioDelay=val;
+                });
+                Range(L("تأخير الترجمة (ث)","Subtitle delay (s)"),-30,30,.1,state?.SubDelay??prefs.SubtitleDelay,val=>{
+                    if(state?.Path is {Length:>0})engine?.TrackOption("sub-delay",Mpv.F(val));
+                    else prefs.SubtitleDelay=val;
+                });
+                SubtitlePositionControl();
+                AssOverrideControl();
             });
-            SubtitlePositionControl();
-            AssOverrideControl();
-            Row(L("تفاصيل الترجمات والمسارات","Subtitle & track details"),()=>Switch("tracks"));
         }
         if(pane=="basic-playback")
         {
             Label(L("التشغيل","Playback"),true);
             Flag(L("استئناف المشاهدة تلقائيًا","Resume playback"),prefs.Resume,val=>{prefs.Resume=val;engine?.Resume(val);});
             Flag(L("تشغيل الحلقة التالية تلقائيًا","Auto play next episode"),prefs.Next,SetAutoNext);
+            Flag(L("تخطّي المقدمة تلقائيًا","Auto-skip intro"),prefs.AutoSkipIntro,val=>{prefs.AutoSkipIntro=val;SavePrefs();});
             Flag(L("معاينة المشهد عند تمرير المؤشر","Preview scenes on hover"),prefs.SeekPreview,val=>{prefs.SeekPreview=val;if(!val)ClearPreview();});
-            Range(L("سرعة التشغيل","Playback speed"),.25,4,.05,prefs.PlaybackSpeed,val=>{
-                prefs.PlaybackSpeed=val;engine?.Set("speed",Mpv.F(val));
-            });
+            SpeedControl();
         }
-        Row(L("إعادة الإعدادات الافتراضية للمشغل","Reset player defaults"),ResetPlayback);
+        var resetContent=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
+        resetContent.Children.Add(new PhIcon{Kind="arrow-counter-clockwise",Size=16,Foreground=Brush("#D8E6ED"),VerticalAlignment=VerticalAlignment.Center});
+        resetContent.Children.Add(new TextBlock{Text=L("إعادة الإعدادات الافتراضية للمشغل","Reset player defaults"),Margin=new(8,0,0,0),VerticalAlignment=VerticalAlignment.Center});
+        var resetBtn=new Button{
+            Content=resetContent,
+            Background=Brushes.Transparent,
+            BorderBrush=Brush("#46515F"),
+            BorderThickness=new(1),
+            Foreground=Brush("#D8E6ED"),
+            Padding=new(12,9,12,9),
+            Margin=new(0,12,0,2),
+            HorizontalAlignment=HorizontalAlignment.Stretch,
+            HorizontalContentAlignment=HorizontalAlignment.Center
+        };
+        resetBtn.Click+=(_,_)=>{try{ResetPlayback();}catch(Exception ex){Error(ex.Message);}};
+        SettingsTarget.Children.Add(resetBtn);
     }
 
     void Languages(string icon,string title,string current,Action<string> apply)

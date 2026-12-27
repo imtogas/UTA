@@ -13,6 +13,61 @@ public partial class PlayerWindow
     internal static double SeekFraction(double x,double width,double thumb=12) =>
         width<=thumb?0:Math.Clamp((x-thumb/2)/(width-thumb),0,1);
 
+    internal static double[] ChapterMarkerFractions(Track[]? chapters,double duration)
+    {
+        if(chapters is not {Length:>0}||duration<=0)return [];
+        return chapters
+            .Where(c=>c.Start>0&&c.Start<duration)
+            .Select(c=>c.Start/duration)
+            .Where(f=>f is >0.004 and <0.996)
+            .Order()
+            .Distinct()
+            .ToArray();
+    }
+
+    Track[]? drawnChapters;
+    double drawnDuration;
+    internal void DrawChapterMarkers(Track[]? chapters=null,double? duration=null)
+    {
+        if(chapters!=null)drawnChapters=chapters;
+        else if(duration==null)drawnChapters=details?.Chapters;
+        if(duration!=null)drawnDuration=duration.Value;
+        else if(chapters==null)drawnDuration=state?.Duration??0;
+
+        ChapterMarkers.Children.Clear();
+        double width=ChapterMarkers.ActualWidth;
+        if(width<=4)return;
+        foreach(double fraction in ChapterMarkerFractions(drawnChapters,drawnDuration))
+        {
+            var mark=new Border{
+                Width=2,
+                Height=7,
+                CornerRadius=new(1),
+                Background=Brush("#D8E6ED"),
+                Opacity=0.72
+            };
+            Canvas.SetLeft(mark,Math.Round(fraction*width)-1);
+            Canvas.SetTop(mark,1);
+            ChapterMarkers.Children.Add(mark);
+        }
+    }
+
+    internal static string ChapterAt(Track[]? chapters,double seconds)
+    {
+        if(chapters is not {Length:>0})return "";
+        string found="";
+        double best=-1;
+        foreach(var chapter in chapters)
+        {
+            if(chapter.Start>=0&&chapter.Start<=seconds&&chapter.Start>=best)
+            {
+                best=chapter.Start;
+                found=chapter.Title.Trim();
+            }
+        }
+        return found;
+    }
+
     static BitmapSource? PreviewFrame(string path,double seconds)
     {
         if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!File.Exists(path))return null;
@@ -37,7 +92,10 @@ public partial class PlayerWindow
         var picture=new Image{Width=224,Height=126,Visibility=Visibility.Collapsed,Stretch=System.Windows.Media.Stretch.Uniform};
         var label=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,Foreground=Brush("#76EBC2"),FontSize=14,
             Margin=new(5,3,5,2),FontWeight=FontWeights.SemiBold,FlowDirection=FlowDirection.LeftToRight};
-        stamp.Content=new StackPanel{Children={picture,label}};
+        var chapterLabel=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,Foreground=Brush("#ADB2BD"),FontSize=12,
+            Margin=new(5,0,5,2),MaxWidth=224,TextTrimming=TextTrimming.CharacterEllipsis,Visibility=Visibility.Collapsed};
+        stamp.Content=new StackPanel{Children={picture,label,chapterLabel}};
+        ChapterMarkers.SizeChanged+=(_,_)=>DrawChapterMarkers(drawnChapters,drawnDuration);
         var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(185)};
         int version=0;
         bool busy=false;
@@ -51,9 +109,10 @@ public partial class PlayerWindow
         }
         void Position()
         {
-            double half=picture.Source==null?41:119;
+            bool hasChapter=chapterLabel.Visibility==Visibility.Visible;
+            double half=picture.Source==null?(hasChapter?72:41):119;
             stamp.HorizontalOffset=Math.Clamp(x-half,0,Math.Max(0,Seek.ActualWidth-2*half));
-            stamp.VerticalOffset=picture.Source==null?-38:-166;
+            stamp.VerticalOffset=picture.Source==null?(hasChapter?-56:-38):(hasChapter?-184:-166);
         }
         void Display(BitmapSource frame)
         {
@@ -89,6 +148,9 @@ public partial class PlayerWindow
             if(dragging)Seek.Value=timestamp;
             if(state?.Duration is not >0){CloseStamp();return;}
             label.Text=Clock(timestamp);
+            var chapter=ChapterAt(details?.Chapters,timestamp);
+            chapterLabel.Text=chapter;
+            chapterLabel.Visibility=chapter.Length>0?Visibility.Visible:Visibility.Collapsed;
             x=point.X;
             int second=(int)Math.Floor(timestamp);
             if(!prefs.SeekPreview||dragging||state.Path.Length==0)ClearPicture();
@@ -138,7 +200,6 @@ public partial class PlayerWindow
     }
     double SeekAt(double x)=>SeekFraction(x,Seek.ActualWidth)*Seek.Maximum;
     // mpv draws on the video surface, without resizing the WPF layout.
-    void Feedback(string text)=>engine?.Cmd("show-text",text,"850");
     void JumpBy(int seconds)
     {
         if(state is not {Duration:>0} s)return;
@@ -148,7 +209,8 @@ public partial class PlayerWindow
     void SeekFeedback(double from,double to)
     {
         var diff=Math.Round(to-from);
-        if(diff!=0)Feedback($"{(diff>0?"▶▶  +":"◀◀  −")}{Clock(Math.Abs(diff))}     •     {Clock(to)}");
+        if(diff!=0)Feedback($"{(diff>0?"+":"−")}{Clock(Math.Abs(diff))}    ·    {Clock(to)}",
+            diff>0?"arrow-clockwise":"arrow-counter-clockwise");
     }
     void JumpTo(double seconds)
     {

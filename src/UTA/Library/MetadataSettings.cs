@@ -90,7 +90,7 @@ internal sealed partial class Hub
         finally{button.IsEnabled=true;}
     }
 
-    internal void OpenSettingsGroup(int group){settingsGroup=group;Open("sources");}
+    internal void OpenSettingsGroup(int group,int subTab=0){settingsGroup=group;playerSettingsTab=subTab;Open("sources");}
     void MetadataControls()
     {
         metadataSectionState=T("",14,mint);

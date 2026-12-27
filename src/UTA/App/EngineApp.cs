@@ -376,8 +376,8 @@ public sealed partial class EngineApp : ApplicationContext
         return true;
     }
 
-    /// <summary>The colours the saved appearance asks for.</summary>
-    public static ThemePalette PaletteFor(AppSettings s) => ThemeChoice.Resolve(s.Appearance);
+    /// <summary>Legacy appearance data must not change the tray or capture UI.</summary>
+    public static ThemePalette PaletteFor(AppSettings s) => ThemePalette.From(Ui.Genesis.Seed);
 
     void ApplyTheme() => ThemeColors.Use(PaletteFor(_settings));
 

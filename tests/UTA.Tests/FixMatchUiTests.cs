@@ -22,7 +22,7 @@ public static class FixMatchUiTests
             app.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
         }
-        bool wasGenesis = Genesis.Enabled;
+        Assert.Equal(Color.FromRgb(255,84,116),Genesis.Brush("#65DFB2").Color,"Genesis without a theme flag");
         var w = new PlayerWindow(["--library"])
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -91,7 +91,6 @@ public static class FixMatchUiTests
                 png.Save(file);
             }
 
-            Genesis.Select(false);
             hub.Fix(sample);
             var rows = hub.FixBody.Children.OfType<WrapPanel>().ToArray();
             Assert.True(rows.Length >= 3, "Expected back, metadata actions, and media type rows");
@@ -117,6 +116,8 @@ public static class FixMatchUiTests
             Assert.True(animeBtn.Background is SolidColorBrush animeBg && animeBg.Color == accent.Color, "Selected media type stays solid-filled with accent color");
 
             // Metadata settings: Fetch missing posters is an outlined icon action beside Refresh all metadata.
+            hub.OpenSettingsGroup(1);
+            Assert.True(!Descendants<CheckBox>((Border)hub.Content).Any(c=>Equals(c.Content,"New Genesis")),"No legacy theme switch");
             hub.OpenSettingsGroup(3);
             var settingsButtons = Descendants<Button>(hub.FixBody).ToArray();
             var fetchMissing = settingsButtons.Single(b => b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().Any(t => t.Text == "Fetch missing posters"));
@@ -127,8 +128,8 @@ public static class FixMatchUiTests
             var rememberSwitch = Descendants<CheckBox>(hub.FixBody).Single(c => Equals(c.Content, "Save encrypted for this Windows account"));
             Assert.True(rememberSwitch.Style == (Style)w.FindResource("PreferenceSwitch"), "TMDB remember toggle uses PreferenceSwitch");
 
-            // Backup settings: Export ZIP is an outlined icon action beside Restore after closing.
-            hub.OpenSettingsGroup(9);
+            // Backup & advanced settings: Export ZIP is an outlined icon action beside Restore after closing.
+            hub.OpenSettingsGroup(6);
             var backupButtons = Descendants<Button>(hub.FixBody).ToArray();
             var exportBtn = backupButtons.Single(b => b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().Any(t => t.Text == "Export ZIP"));
             var restoreBtn = backupButtons.Single(b => b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().Any(t => t.Text == "Restore after closing"));
@@ -178,11 +179,10 @@ public static class FixMatchUiTests
             {
                 Directory.CreateDirectory(output);
 
-                Genesis.Select(true);
                 hub.OpenSettingsGroup(3);
                 ShotWindow(w, output, "metadata-settings-genesis-en");
 
-                hub.OpenSettingsGroup(9);
+                hub.OpenSettingsGroup(6);
                 ShotWindow(w, output, "backup-settings-genesis-en");
 
                 pinnedDialog.Left = -10000; pinnedDialog.Top = -10000; pinnedDialog.ShowActivated = false; pinnedDialog.ShowInTaskbar = false;
@@ -196,7 +196,6 @@ public static class FixMatchUiTests
                 w.Section("lang");
                 hub.Open("all");
                 Assert.Equal("المشغّل", w.FileTitle.Text, "Arabic empty player title");
-                Genesis.Select(true);
                 hub.OpenEdit(sample);
                 ShotWindow(w, output, "edit-title-cleaned-genesis-ar");
 
@@ -238,6 +237,9 @@ public static class FixMatchUiTests
             Assert.True(ccBtn.Background is SolidColorBrush ccBg && ccBg.Opacity > 0 && ccBg.Color.A > 0, "Active pane button highlighted");
 
             w.OpenSidePaneForTest("subtitles");
+            var sampleStyle = Descendants<SubtitleSample>(w.SampleHost).Single();
+            Assert.Equal(FlowDirection.LeftToRight, sampleStyle.FlowDirection, "Glyph geometry has a fixed drawing axis");
+            Assert.Equal(1.25, sampleStyle.Scale, "Style preview inherits the chosen size");
             var customToggle = Descendants<CheckBox>(w.SidePaneForTest).Single(c => Equals(c.Content, "Custom subtitle style"));
             customToggle.IsChecked = false;
             customToggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
@@ -273,11 +275,12 @@ public static class FixMatchUiTests
             {
                 Directory.CreateDirectory(output);
                 w.Section("lang");
-                Genesis.Select(true);
                 w.RefreshTheme();
                 w.OpenSidePaneForTest("subtitles");
                 w.OpenSidePaneForTest("subtitles");
                 ShotWindow(w, output, "player-subtitles-genesis-ar");
+                Assert.Equal(FlowDirection.LeftToRight, Descendants<SubtitleSample>(w.SampleHost).Single().FlowDirection,
+                    "Arabic shaping must not mirror twice");
 
                 w.OpenSidePaneForTest("tracks");
                 ShotWindow(w, output, "player-tracks-genesis-ar");
@@ -294,10 +297,226 @@ public static class FixMatchUiTests
             Assert.True(!w.PrefsForTest.SubtitleBold, "Reset restores SubtitleBold");
             Assert.Equal("", w.PrefsForTest.Color, "Reset clears Color");
             Assert.Equal("", w.PrefsForTest.Background, "Reset clears Background");
+
+            // Simplified ImagePane & ViewPane checks.
+            w.OpenSidePaneForTest("image");
+            var colorsExpander = Descendants<Expander>(w.SidePaneForTest).Single(e => Equals(e.Header, "Colors & brightness"));
+            var advancedExpander = Descendants<Expander>(w.SidePaneForTest).Single(e => Equals(e.Header, "Advanced options"));
+            Assert.True(!colorsExpander.IsExpanded, "Colors & brightness expander collapsed by default");
+            Assert.True(!advancedExpander.IsExpanded, "Advanced options expander collapsed by default");
+            Assert.True(Descendants<Button>(colorsExpander).Any(b => b.Content is TextBlock tb && tb.Text == "Reset colors"), "Reset colors button inside Colors & brightness expander");
+
+            w.OpenSidePaneForTest("view");
+            var speed15 = Descendants<Button>(w.SidePaneForTest).Single(b => Equals(b.Content, "1.5×"));
+            speed15.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(1.5, w.PrefsForTest.PlaybackSpeed, "1.5× pill sets PlaybackSpeed");
+            var frameExpander = Descendants<Expander>(w.SidePaneForTest).Single(e => Equals(e.Header, "Frame & zoom"));
+            Assert.True(!frameExpander.IsExpanded, "Frame & zoom expander collapsed by default");
+            Assert.True(Descendants<Button>(frameExpander).Any(b => Equals(b.Content, "Reset zoom")), "Reset zoom button inside Frame & zoom expander");
+            Assert.True(!Descendants<Button>(w.SidePaneForTest).Any(b => b.Content is TextBlock tb && tb.Text == "Audio & subtitles"), "Duplicate Audio & subtitles button removed from ViewPane");
+
+            if (!string.IsNullOrEmpty(output))
+            {
+                Directory.CreateDirectory(output);
+                w.Section("lang");
+                w.RefreshTheme();
+
+                w.OpenSidePaneForTest("image");
+                ShotWindow(w, output, "player-image-simple-ar");
+
+                w.OpenSidePaneForTest("view");
+                ShotWindow(w, output, "player-view-simple-ar");
+
+                w.OpenSidePaneForTest("view");
+                hub.Open("all");
+                hub.OpenSubtitlesReview(sample, sample[0]);
+                ShotWindow(w, output, "library-subtitles-review-ar");
+
+                w.Section("lang");
+            }
+
+            // Batch 2: Library Home onboarding, Settings & embedded Player settings checks.
+            if (w.PrefsForTest.Arabic) w.Section("lang");
+            hub.Open("home");
+            var addMediaBtn = Descendants<Button>(hub.FixBody).Single(b => b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().Any(t => t.Text == "Add media folder"));
+            Assert.Equal("plus", ((StackPanel)addMediaBtn.Content).Children.OfType<PhIcon>().Single().Kind, "Onboarding Add media folder icon");
+            Assert.True(addMediaBtn.BorderThickness.Left >= 1, "Onboarding Add media folder is outlined");
+
+            hub.OpenSettingsGroup(0);
+            Assert.Equal(7, hub.SettingsSectionCount, "Settings sidebar consolidated to 7 sections");
+            var generalExpanders = Descendants<Expander>(hub.FixBody).ToArray();
+            Assert.True(generalExpanders.Any(e => Equals(e.Header, "System tray & background")), "General has System tray & background expander");
+            Assert.True(generalExpanders.Any(e => Equals(e.Header, "Capture auto-start")), "General has Capture auto-start expander");
+
+            hub.OpenSettingsGroup(1);
+            var homeLayoutExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "Home layout"));
+            Assert.True(!homeLayoutExpander.IsExpanded, "Home layout expander collapsed by default");
+
+            hub.OpenSettingsGroup(2);
+            var indexingExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "Advanced indexing"));
+            Assert.True(!indexingExpander.IsExpanded, "Advanced indexing expander collapsed by default");
+
+            hub.OpenSettingsGroup(4, 0);
+            Assert.True(Descendants<Button>(hub.FixBody).Any(b => Equals(b.Content, "1.5×")), "Playback settings includes 1.5× speed pill");
+            Assert.True(Descendants<CheckBox>(hub.FixBody).Any(c => Equals(c.Content, "Auto-skip intro")), "Auto-skip intro toggle visible");
+
+            hub.OpenSettingsGroup(4, 2);
+            var timingStyleExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "Timing & advanced styling"));
+            Assert.True(!timingStyleExpander.IsExpanded, "Timing & advanced styling expander collapsed by default");
+
+            hub.OpenSettingsGroup(5);
+            Assert.True(Descendants<TextBlock>(hub.FixBody).Any(t => t.Text == "Ctrl + J"), "Hotkeys card displays Ctrl + J shortcut");
+            Assert.True(Descendants<TextBlock>(hub.FixBody).Any(t => t.Text == "S"), "Hotkeys card displays S screenshot shortcut");
+
+            hub.OpenSettingsGroup(6);
+            var devToolsExpander = Descendants<Expander>(hub.FixBody).Single(e => Equals(e.Header, "MPV developer tools"));
+            Assert.True(!devToolsExpander.IsExpanded, "MPV developer tools expander collapsed by default");
+
+            // Verify ChapterMarkers canvas renders ticks for interior chapters.
+            w.EndEmbeddedSettings();
+            hub.Hide();
+            w.UpdateLayout();
+            Track[] previewChapters =
+            [
+                new(0, "1   Prologue", "Prologue", Start: 0),
+                new(1, "2   Opening", "Opening", Start: 95),
+                new(2, "3   Ending", "Ending", Start: 1200),
+            ];
+            w.DrawChapterMarkers(previewChapters, 1440);
+            Assert.Equal(2, w.ChapterMarkers.Children.Count, "Two interior chapter markers drawn on SeekBar");
+
+            if (!string.IsNullOrEmpty(output))
+            {
+                Directory.CreateDirectory(output);
+                w.Section("lang");
+                w.RefreshTheme();
+
+                w.DrawChapterMarkers(previewChapters, 1440);
+                w.SetPreviewNoticeForTest("تم تخطّي المقدمة", "تراجع");
+                ShotWindow(w, output, "player-chapter-markers-ar");
+
+                hub.Open("home");
+                ShotWindow(w, output, "home-onboarding-genesis-ar");
+
+                hub.OpenSettingsGroup(0);
+                ShotWindow(w, output, "settings-general-genesis-ar");
+
+                hub.OpenSettingsGroup(4, 0);
+                ShotWindow(w, output, "settings-player-7-ar");
+
+                hub.OpenSettingsGroup(5);
+                ShotWindow(w, output, "settings-capture-hotkeys-7-ar");
+
+                hub.OpenSettingsGroup(6);
+                ShotWindow(w, output, "settings-backup-advanced-7-ar");
+            }
+
+            w.PrefsForTest.AutoSkipIntro = false;
+            if(!string.IsNullOrEmpty(output))
+            {
+                var mediaRoot = Directory.CreateDirectory(Path.Combine(LocalFiles.Root,"Test library")).FullName;
+                using var catalog = new Catalog(LocalFiles.Root);
+                catalog.Put("main", new Options {Roots=[new(mediaRoot,"anime","Media")],Online=false});
+                var backdrop = new DrawingVisual();
+                using (var dc = backdrop.RenderOpen())
+                {
+                    dc.DrawRectangle(new LinearGradientBrush(Colors.MidnightBlue,Colors.Coral,75),null,new Rect(0,0,640,360));
+                    dc.DrawEllipse(Brushes.Cornsilk,null,new Point(470,120),45,45);
+                    dc.DrawEllipse(Brushes.DarkSlateBlue,null,new Point(120,400),440,250);
+                    dc.DrawEllipse(Brushes.MidnightBlue,null,new Point(570,420),510,220);
+                }
+                var bmp = new RenderTargetBitmap(640,360,96,96,PixelFormats.Pbgra32);
+                bmp.Render(backdrop);
+                var jpg = new JpegBitmapEncoder();
+                jpg.Frames.Add(BitmapFrame.Create(bmp));
+                using(var stream = File.Create(Path.Combine(mediaRoot,"fanart.jpg"))) jpg.Save(stream);
+                foreach (var name in new[]{"Moonlight","Ocean View"})
+                {
+                    string file = Path.Combine(mediaRoot,name+" S01E02.mkv");
+                    catalog.Put(file,new Asset(file,mediaRoot,"anime",1,2,DateTime.UtcNow,MediaName.Parse(file,"anime"),1440,1080));
+                    hub.RecordViewing(file,540,1440,false);
+                }
+                hub.Open("continue");
+                ShotWindow(w,output,"glass-resume-ar");
+                Assert.True(Descendants<TextBlock>(hub.FixBody).Any(t=>t.Text.Contains("15")), "Continue watching shows remaining minutes");
+                hub.Open("all");
+                Pump(300);
+                ShotWindow(w,output,"posters-ar");
+                var poster = Descendants<Border>(hub.FixBody).FirstOrDefault(b=>b.Height==w.PosterWidth*1.5) ?? throw new Exception("Poster not found");
+                var next = catalog.Recognized().FirstOrDefault(f=>f.Path.StartsWith(mediaRoot,StringComparison.OrdinalIgnoreCase)) ?? throw new Exception("Test asset not found");
+                hub.ShowPreview(poster,[next]);
+                Pump(300);
+                ShotWindow(w,output,"cinematic-hover-ar");
+                var detailsButton = Descendants<Button>((Border)hub.Content).Single(b=>Equals(b.Content,"التفاصيل"));
+                detailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(300);
+                Assert.Equal(next.Show,hub.Snapshot().Detail,"Preview opens selected work");
+                ShotWindow(w,output,"floating-ar");
+                hub.Back();
+                Assert.Equal("",hub.Snapshot().Detail,"Dismiss returns to browse");
+                Assert.Equal("all",hub.Snapshot().Tab,"Category retained");
+                hub.Hide();
+                bool savedAutoNext = w.PrefsForTest.Next;
+                w.PrefsForTest.Next = true;
+                var plan = new QueuePlan(catalog,new Work(),new Matcher([]),new(){{next.Path,next}},90);
+                var queue = new UTA.Player.Details([],[],[],["first.mkv",next.Path],"");
+                var playback = new Playback("first.mkv",0,95,100,false,false,100,1,1,0,0,-1,0,0,1,100,0,"",queue);
+                w.ShowEpisodeActions(playback,queue,plan);
+                Pump(300);
+                Assert.Equal("S01E02",w.NextNumber.Text,"Next episode label");
+                Assert.True(w.NextArt.Background is ImageBrush,"Local next artwork");
+                Assert.True(w.NextCard.IsVisible&&w.CancelFollowing.IsVisible,"Countdown preview can be cancelled");
+                ShotWindow(w,output,"next-ar");
+                w.ShowEpisodeActions(playback with { Time=15 },queue,plan);
+                Assert.True(!w.NextCard.IsVisible,"No preview away from end");
+                w.ShowEpisodeActions(playback with { Index=1,Path=next.Path },queue,plan);
+                Assert.True(!w.NextCard.IsVisible,"Last item has no preview");
+                w.PrefsForTest.Next = savedAutoNext;
+            }
+            hub.Hide();
+            w.EndEmbeddedSettings();
+            Track[] tracks = [new(3, "Japanese · Stereo"), new(7, "Arabic · ASS")];
+            w.UpdateLayout();
+            var gear = Descendants<Button>(w.Views).Single(b=>b.Content is PhIcon {Kind:"gear-six"});
+            gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var popup = w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>()
+                .Single(p=>p.PlacementTarget==w.Transport);
+            Pump(70);
+            Assert.True(popup.IsOpen,"Quick settings popup opened");
+            Assert.True(w.Side.Visibility==Visibility.Collapsed,"Quick controls do not require a side pane");
+            var quality = Descendants<ComboBox>(popup.Child).First();
+            quality.SelectedIndex = Array.IndexOf(Picture.Presets,"Cinema");
+            Assert.True(!popup.IsOpen,"Quality selection dismisses quick controls");
+            Pump(70);
+            foreach (bool arabic in new[]{false,true})
+            {
+                if (w.PrefsForTest.Arabic != arabic) w.Section("lang");
+                w.RefreshTheme();
+                var quick = w.QuickPanel(tracks,tracks,3,7);
+                var choices = Descendants<ComboBox>(quick).ToArray();
+                Assert.Equal(3, choices.Length, "Quick picture, subtitle and audio controls");
+                Assert.Equal(2, choices[1].SelectedIndex, "Selected subtitle by ID");
+                Assert.Equal(1, choices[2].SelectedIndex, "Selected audio by ID");
+                Assert.Equal(0, Descendants<ComboBox>(w.QuickPanel([],[],-1,-1)).Last().SelectedIndex, "No audio selected");
+                if (!string.IsNullOrEmpty(output))
+                {
+                    var hud = w.HudPanel("speaker-high", "72%", .72);
+                    hud.HorizontalAlignment = HorizontalAlignment.Center;
+                    hud.VerticalAlignment = VerticalAlignment.Top;
+                    hud.Margin = new Thickness(0,50,0,0);
+                    quick.Width = 674;
+                    quick.VerticalAlignment = VerticalAlignment.Bottom;
+                    quick.Margin = new Thickness(0,0,0,8);
+                    var preview = new Grid { Children = {hud, quick} };
+                    Grid.SetRow(preview,1);
+                    w.Shell.Children.Add(preview);
+                    ShotWindow(w,output,arabic?"quick-ar":"quick-en");
+                    w.Shell.Children.Remove(preview);
+                }
+            }
         }
         finally
         {
-            Genesis.Select(wasGenesis);
             w.Close();
         }
     });

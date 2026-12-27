@@ -25,6 +25,6 @@ public static class ThemePaletteTests
         Assert.Equal(0xF48BA4u, ThemeColors.Accent, "Accent");
         Assert.Equal(0x2E2726u, ThemeColors.Background, "Background");
         Assert.Equal(ThemeColors.Mix(0xF48BA4, 0x2E2726, 0.12), ThemeColors.Pressed, "Pressed");
-        Assert.Equal(0xF48BA4u, ThemeColors.Brand, "Brand");
+        Assert.Equal(0xFF5474u, ThemeColors.Brand, "New Genesis brand");
     });
 }

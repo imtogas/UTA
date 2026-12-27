@@ -11,7 +11,7 @@ namespace UTA.Library
         internal async Task CheckLocalArt(string file,Action<bool,string> pass)
         {
             var path=Path.Combine(Path.GetDirectoryName(file)!,"test-art.png");
-            using(var source=Application.GetResourceStream(new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Mark.png"))!.Stream)
+            using(var source=Application.GetResourceStream(new Uri("pack://application:,,,/UTA;component/Assets/Branding/UTA-Genesis.png"))!.Stream)
             using(var output=File.Create(path))source.CopyTo(output);
             var bitmap=await Task.Run(()=>DecodeArt(path,128));
             pass(bitmap is {IsFrozen:true,PixelWidth:128},"background poster decode");
@@ -47,8 +47,8 @@ namespace UTA.Library
             viewing.Log(file,6,15,false);Reload();
             pass(InContinue(title),"watching a removed title brings it back");
             Open("sources");
-            pass(settingsRail.Children.Count==11&&settingsNav.Visibility==Visibility.Visible,"all settings categories in fixed rail");
-            settingsGroup=5;Render();
+            pass(settingsRail.Children.Count==7&&settingsNav.Visibility==Visibility.Visible,"all settings categories in fixed rail");
+            settingsGroup=4;playerSettingsTab=1;Render();
             pass(body.Children.OfType<StackPanel>().Any(p=>p.Children.OfType<Border>().Any(b=>b.Child is Grid row && row.Children.OfType<ComboBox>().Any())),"picture controls are hosted in Settings");
             settingsGroup=0;
             Go("anime");ShowTitle(title[0].Show);
@@ -80,6 +80,8 @@ namespace UTA.Player
                 var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this),1,key)
                     {RoutedEvent=Keyboard.PreviewKeyDownEvent};
                 Keys(this,e);
+                e.RoutedEvent=Keyboard.PreviewKeyUpEvent;
+                KeyReleased(this,e);
             }
             try
             {

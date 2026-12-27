@@ -112,7 +112,7 @@ internal sealed class Mpv : IDisposable
     }
 }
 
-internal record Track(int Id, string Label,string Title="",int Stream=-1,string External="");
+internal record Track(int Id, string Label,string Title="",int Stream=-1,string External="",double Start=-1);
 internal record Details(Track[] Audio, Track[] Subs, Track[] Chapters, string[] Paths, string Info,int Dropped=0);
 internal record Playback(string Path, int Index, double Time, double Duration, bool Paused, bool Muted,
     double Volume, double Speed, int Audio, int Sub, int Secondary, int Chapter, double AudioDelay, double SubDelay, double SubScale, double SubPos, double Zoom, string Aspect, Details? Details);
@@ -361,7 +361,7 @@ internal sealed class PlayerSession(nint hwnd, string config, bool silent, Actio
         for (int i=0,n=m.Int("chapter-list/count");i<n;i++)
         {
             var title=m.Get($"chapter-list/{i}/title");
-            chapters.Add(new(i,$"{i+1}   {title}",title));
+            chapters.Add(new(i,$"{i+1}   {title}",title,Start:m.Number($"chapter-list/{i}/time")));
         }
         int count=Math.Max(0,m.Int("playlist-count"));
         if(playlist.Length!=count || Inspecting && now-lastPlaylist>5000 || (loaded && m.Int("playlist-pos") is int pos && pos>=0 && pos<count && playlist[pos]!=current))

@@ -26,7 +26,6 @@ public sealed class LoadingWindow : Form
     const double TurnsPerSecond = 1.5;
 
     readonly ThemePalette palette;
-    readonly bool genesis;
     readonly LoadingPlace _place;
     readonly DateTime _shownAt = DateTime.UtcNow;
     Bitmap? _shape;
@@ -37,9 +36,7 @@ public sealed class LoadingWindow : Form
     LoadingWindow(LoadingPlace place)
     {
         // The tray process may have been running since before the user switched themes.
-        Ui.Genesis.Sync();
-        genesis=Ui.Genesis.Enabled;
-        palette=genesis?ThemePalette.From(Ui.Genesis.Seed):ThemeColors.Current;
+        palette=ThemePalette.From(Ui.Genesis.Seed);
         _place = place;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -266,7 +263,7 @@ public sealed class LoadingWindow : Form
         Round(g, surface, null, At(PageLeft + card + CardGap, CardsTop, card, CardsHeight), 24 * s);
 
         var brand = At(SideMargin + 17, SideMargin + 16, 30, 30);
-        AppIconArt.DrawMark(g, TrayMenu.Rgb(palette["AccentText"]), brand, genesis);
+        AppIconArt.DrawMark(g, brand);
         using var font = new Font("Segoe UI", 23 * s, FontStyle.Bold, GraphicsUnit.Pixel);
         using var ink = new SolidBrush(TrayMenu.Rgb(palette["TextPrimary"]));
         float x = _place.RightToLeft ? brand.Left - 3 * s - g.MeasureString(AppInfo.Name, font).Width : brand.Right + 3 * s;

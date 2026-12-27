@@ -56,12 +56,12 @@ internal sealed partial class Hub
         var before=rail.Children[0];
         Open("sources");
         ok(ReferenceEquals(before,rail.Children[0]),"workspace navigation retains rail");
-        for(settingsGroup=0;settingsGroup<11;settingsGroup++){Render();Shot("settings-"+settingsGroup);}
+        for(settingsGroup=0;settingsGroup<7;settingsGroup++){Render();Shot("settings-"+settingsGroup);}
         settingsGroup=2;Owner.Section("lang");collapsed=true;Owner.Width=890;Open("sources");Shot("folders-ar");
         Open("library");Shot("library-ar");
         Open("history");Shot("history-ar");
         Open("anime");ShowTitle(shows.Values.First(x=>x[0].Kind=="anime")[0].Show);Shot("details-ar");
-        settingsGroup=5;Owner.Width=770;Open("sources");Shot("quality-ar");
+        settingsGroup=4;playerSettingsTab=1;Owner.Width=770;Open("sources");Shot("quality-ar");
         Owner.Width=1920;Owner.Height=1080;Open("home");Shot("home-ar");
         Owner.Width=2560;Owner.Height=1440;Open("movies");Shot("movies-ar-wide");
     }

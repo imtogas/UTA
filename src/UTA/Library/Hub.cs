@@ -17,10 +17,9 @@ internal sealed partial class Hub:UserControl
     readonly Func<bool> arabic;
     readonly Action<string[],string,QueuePlan> launch;
     readonly CancellationTokenSource lifetime=new();
-    readonly StackPanel rail=new(){Width=192,Margin=new(10,20,10,24)},body=new(){Margin=new(24,16,24,32)};
+    readonly StackPanel rail=new(){Width=192,Margin=new(10,20,10,24)};
     readonly StackPanel settingsRail=new(){Width=192,Margin=new(7)};
     readonly ScrollViewer settingsNav=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
-    readonly ScrollViewer scroll=new(){HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     readonly TextBox search=new(){Height=36,Foreground=B("#FFFFFF"),Background=B(panel),Padding=new(32,5,30,5)};
     readonly TextBlock searchHint=new(){Foreground=B("#8C93A0"),Margin=new(34,0,30,0),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,IsHitTestVisible=false};
     readonly Button clearSearch;
@@ -41,6 +40,7 @@ internal sealed partial class Hub:UserControl
     Matcher matcher=new([]);
     Dictionary<string,Asset[]> shows=[];
     readonly PlayerWindow Owner;
+    readonly Border navigationGlass;
     internal Hub(PlayerWindow player,string folder,Func<bool> language,Action<string[],string,QueuePlan> play)
     {
         Owner=player;Visibility=Visibility.Collapsed;
@@ -53,8 +53,10 @@ internal sealed partial class Hub:UserControl
         Content=new Border{Background=B(navy),Child=layers};
         toastTimer.Tick+=(_,_)=>DismissToast();
         var chrome=Chrome();DockPanel.SetDock(chrome,Dock.Top);layout.Children.Add(chrome);
-        var nav=new ScrollViewer{Content=rail,Background=B("#15171B"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        DockPanel.SetDock(nav,Dock.Left);layout.Children.Add(nav);
+        var nav=new ScrollViewer{Content=rail,Background=Brushes.Transparent,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        navigationGlass=Ui.Glass.Panel(nav,new(0),19);
+        navigationGlass.Margin=new(7,6,4,8);
+        DockPanel.SetDock(navigationGlass,Dock.Left);layout.Children.Add(navigationGlass);
         settingsNav.Content=settingsRail;settingsNav.Background=B("#15171B");
         DockPanel.SetDock(settingsNav,Dock.Left);layout.Children.Add(settingsNav);
         var top=lookupBar;
@@ -73,7 +75,7 @@ internal sealed partial class Hub:UserControl
         top.Children.Add(actions);
         top.Children.Add(metadataState);top.Children.Add(status);
         metadataPulse.Tick+=(_,_)=>MetadataStatus();
-        scroll.Content=body;scroll.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;layout.Children.Add(scroll);
+        layout.Children.Add(CinematicStage());
         db=new Catalog(folder);
         viewing=new(db,folder);viewing.Migrate();
         tokenStore=new MetadataToken(folder);
@@ -95,7 +97,7 @@ internal sealed partial class Hub:UserControl
         if(db.Options.Roots.Count>0)index.Watch();
         search.TextChanged+=(_,_)=>{SyncSearchUi();filter.Stop();filter.Start();};
         filter.Tick+=(_,_)=>{filter.Stop();if(search.Text!="" && (page is "sources" or "home"||detail!="")){detail="";page="all";}Render();};
-        IsVisibleChanged+=(_,_)=>{if(!IsVisible){DismissToast();lastScene=null;Owner.EndEmbeddedSettings();pulse.Stop();metadataPulse.Stop();body.Children.Clear();}};
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible){DismissToast();lastScene=null;Owner.EndEmbeddedSettings();pulse.Stop();metadataPulse.Stop();CloseHover();SetDetails(false);body.Children.Clear();}};
         pulse.Tick+=(_,_)=>ReadCapture();
     }
     internal void Hide(){Visibility=Visibility.Collapsed;Owner.Focus();}
@@ -117,6 +119,7 @@ internal sealed partial class Hub:UserControl
     }
     internal bool EscapeSearch()
     {
+        if(hoverLayer.Children.Count>0){CloseHover();return true;}
         if(!search.IsKeyboardFocused||search.Text.Length==0)return false;
         search.Clear();
         filter.Stop();
@@ -142,7 +145,7 @@ internal sealed partial class Hub:UserControl
         Visibility=Visibility.Visible;rendering=true;try{Reload();}finally{rendering=false;}
         RestoreScroll(target==null?location:0);
     }
-    public void Shutdown(){ending=true;previews.Clear();images.Clear();updates.Stop();filter.Stop();pulse.Stop();metadataPulse.Stop();lifetime.Cancel();index.Dispose();db.Dispose();}
+    public void Shutdown(){ending=true;CloseHover();previews.Clear();images.Clear();updates.Stop();filter.Stop();pulse.Stop();metadataPulse.Stop();lifetime.Cancel();index.Dispose();db.Dispose();}
     internal QueuePlan? Direct(string[] files)
     {
         if(files.Length==0 || db.Get<Asset>(files[0]) is not {} item || item.Kind=="subs" || !db.Options.Roots.Any(r=>r.Path==item.Root))return null;
@@ -177,7 +180,10 @@ internal sealed partial class Hub:UserControl
         b.Click+=(_,_)=>{try{action();}catch(Exception ex){WorkspaceDialog.Show(Window.GetWindow(b),ex.Message,b.FlowDirection==FlowDirection.RightToLeft,false);}};
         return b;
     }
-    static Border Tile(UIElement content,string color=panel)=>new(){Child=content,Background=B(color),CornerRadius=new(10),Padding=new(12),Margin=new(4,5,4,7),ClipToBounds=true};
+    static Border Tile(UIElement content,string color=panel)=>new(){Child=content,
+        Background=color==panel||color=="#1B1D22"?Ui.Glass.Surface:B(color),
+        BorderBrush=Ui.Glass.Edge,BorderThickness=new(1),CornerRadius=new(15),
+        Padding=new(12),Margin=new(4,5,4,7),ClipToBounds=true};
     WrapPanel Row(params UIElement[] children){var row=new WrapPanel();foreach(var c in children)row.Children.Add(c);body.Children.Add(row);return row;}
     void Say(string s,double size=14,string color=muted)=>body.Children.Add(T(s,size,color,size>=18));
     string? Ask(string label,string initial="")
@@ -205,11 +211,11 @@ internal sealed partial class Hub:UserControl
         if(page==tab && page!="sources" && detail=="" && rootFilter==root && !dirty && !filtered && search.Text=="" && order=="" && limit==40)
         {scroll.ScrollToTop();return;}
         if(page!=tab||detail!=""||rootFilter!=root)Owner.Remember();
-        ClearFilters();order="";selected=null;detail="";page=tab;rootFilter=root;limit=40;scroll.ScrollToTop();
+        ClearFilters();order="";selected=null;detail="";page=tab;rootFilter=root;limit=40;browseScroll.ScrollToTop();
         if(dirty)Reload();else Render();
     }
     int listLimit=40;
-    void ShowTitle(string key){if(detail!=key)Owner.Remember();previous=scroll.VerticalOffset;selected=null;detail=key;listLimit=limit;limit=40;scroll.ScrollToTop();if(dirty)Reload();else Render();}
+    void ShowTitle(string key){if(detail!=key)Owner.Remember();if(detail==""){previous=browseScroll.VerticalOffset;listLimit=limit;}selected=null;detail=key;limit=40;detailScroll.ScrollToTop();if(dirty)Reload();else Render();}
     string Label(string kind)=>kind switch{
         "later"=>L("للمشاهدة لاحقًا","Watch later"),"home"=>L("الرئيسية","Home"),"continue"=>L("أكمل المشاهدة","Continue watching"),"anime"=>L("أنمي","Anime"),"movies"=>L("أفلام","Movies"),
         "series"=>L("مسلسلات","TV shows"),"new"=>L("أضيف مؤخرًا","Recently added"),"favorites"=>L("المفضلة","Favorites"),
@@ -221,7 +227,10 @@ internal sealed partial class Hub:UserControl
     (string,string,int?,int)? lastScene;
     void Render()
     {
-        var scene=(page,detail,selected,page=="sources"?settingsGroup:-1);
+        CloseHover();
+        if(detail!=""&&!shows.ContainsKey(detail))detail="";
+        SetDetails(detail!=""&&page!="sources");
+        var scene=(page,detail,selected,page=="sources"?settingsGroup*10+playerSettingsTab:-1);
         if(lastScene!=scene){DismissToast();Owner.Reveal(scroll);}
         lastScene=scene;
         body.MaxWidth=double.PositiveInfinity;body.HorizontalAlignment=HorizontalAlignment.Stretch;
@@ -257,13 +266,13 @@ internal sealed partial class Hub:UserControl
         {
             var recent=list.Where(InContinue).OrderByDescending(LastContinue).ToList();
             var first=recent.FirstOrDefault()??list[0];
-            if(Ui.Genesis.Enabled)GenesisBanner(first);else Hero(first);
+            GenesisBanner(first);
             Shelf("continue",recent);
             Shelf("new",list);
             foreach(var kind in new[]{"anime","movies","series"})Shelf(kind,list.Where(a=>a[0].Kind==kind));
             return;
         }
-        if(page=="library"&&list.Count==0&&!filtered&&query==""&&Ui.Genesis.Enabled)GenesisBanner(null);
+        if(page=="library"&&list.Count==0&&!filtered&&query=="")GenesisBanner(null);
         if(page=="history"){ViewingPage(list);return;}
         if(list.Count==0)
         {
@@ -317,9 +326,9 @@ internal sealed partial class Hub:UserControl
         {
             var w=For(a);string title=TitleOf(a);
             var p=new StackPanel{Width=Owner.PosterWidth};
-            var b=new Border{Height=Owner.PosterWidth*1.5,CornerRadius=new(10),Background=B("#23262C")};
+            var b=new Border{Height=Owner.PosterWidth*1.5,CornerRadius=new(12),Background=resume?LandscapeSkeleton:Placeholder};
             if(!resume){if(strip!=null)LoadOnApproach(b,a,strip);else LoadCover(b,a);}
-            PosterHover(b);
+            if(!resume){PosterHover(b);WirePoster(b,a);}
             if(resume)
             {
                 if(ResumeTarget(a,View) is not {} current)continue;
@@ -360,8 +369,10 @@ internal sealed partial class Hub:UserControl
         {
             var desc=T(d.Description,15,"#EDF5FF");if(d.Description.All(c=>c<'\u0600'||c>'\u06FF'))desc.FlowDirection=FlowDirection.LeftToRight;desc.MaxHeight=90;desc.TextTrimming=TextTrimming.CharacterEllipsis;p.Children.Add(desc);
         }
-        var actions=new WrapPanel();
-        actions.Margin=new(0,10,0,0);
+        var actions=new WrapPanel{Margin=new(0,9,0,0)};
+        var rule=new Border{Height=3,Width=43,Margin=new(8,0,8,10),Background=B(mint),
+            CornerRadius=new(2),HorizontalAlignment=HorizontalAlignment.Left};
+        p.Children.Insert(0,rule);
         var start=IconAction("play",InContinue(a)?L("أكمل المشاهدة","Continue watching"):L("تشغيل","Play"),()=>Play(a,null),true);
         start.Padding=new(18,11,18,11);actions.Children.Add(start);
         var favorite=Btn(new Ui.PhIcon{Kind="heart",Size=20,Foreground=B(w.Favorite?mint:"#DCEDF5")},()=>{w.Favorite=!w.Favorite;Save(a);});
@@ -375,6 +386,9 @@ internal sealed partial class Hub:UserControl
         dock.Children.Add(cover);dock.Children.Add(p);
         var poster=Tile(dock,panel);
         poster.Padding=new(0);
+        poster.BorderThickness=new(1);
+        poster.BorderBrush=Ui.Glass.Edge;
+        poster.CornerRadius=new(14);
         poster.Child=null;
         var shade=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(1,.2)};
         shade.GradientStops.Add(new(Color.FromArgb(250,16,17,20),0));
@@ -393,6 +407,14 @@ internal sealed partial class Hub:UserControl
         {
             if(hasPosterTone||ArtworkTone(image) is not {} tone)return;
             hasPosterTone=fromPoster;
+            static byte Lift(byte channel)=>(byte)Math.Min(255,48+channel*2.6);
+            var hue=Color.FromRgb(Lift(tone.R),Lift(tone.G),Lift(tone.B));
+            rule.Background=new SolidColorBrush(hue);
+            var glow=new LinearGradientBrush(Color.FromArgb(166,hue.R,hue.G,hue.B),
+                Color.FromArgb(24,255,255,255),25);
+            poster.BorderBrush=glow;
+            favorite.BorderBrush=glow;
+            favorite.BorderThickness=new(1);
             var middle=Color.FromArgb(204,tone.R,tone.G,tone.B);
             var start=Color.FromArgb(250,(byte)(tone.R*.6),(byte)(tone.G*.6),(byte)(tone.B*.6));
             shade.GradientStops[0].Color=start;

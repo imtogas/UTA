@@ -74,18 +74,80 @@ public partial class PlayerWindow
         }
         if(picture.Preset.StartsWith("Anime4K"))
             Label(L("يختلف تأثير التكبير باختلاف دقة المصدر وحجم العرض.","Upscaling depends on the source and display size."));
-        Row(TitleFor("info"),()=>Switch("info"));
+
+        TextBlock PanelLabel(StackPanel target,string text)
+        {
+            var label=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new(2,10,2,4),Foreground=Brush("#9CADBD")};
+            target.Children.Add(label);return label;
+        }
+        void PanelRange(StackPanel target,string title,double min,double max,double step,double value,Action<double> change)
+        {
+            var label=PanelLabel(target,title+"    "+Mpv.F(value));
+            var slider=new Slider{Minimum=min,Maximum=max,Value=value,IsSnapToTickEnabled=true,TickFrequency=step,
+                FlowDirection=FlowDirection.LeftToRight,IsMoveToPointEnabled=true,Focusable=false};
+            slider.ValueChanged+=(_,_)=>{label.Text=title+"    "+Mpv.F(slider.Value);change(slider.Value);};
+            target.Children.Add(slider);
+        }
+        void PanelChoice(StackPanel target,string title,string[] labels,int selected,Action<int> changed,bool left=false)
+        {
+            PanelLabel(target,title);
+            var combo=new ComboBox{ItemsSource=labels,SelectedIndex=selected,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=33,MaxDropDownHeight=300};
+            if(left)combo.FlowDirection=FlowDirection.LeftToRight;
+            combo.SelectionChanged+=(_,_)=>{if(combo.SelectedIndex>=0){changed(combo.SelectedIndex);Shell.Focus();}};
+            target.Children.Add(combo);
+        }
+        void PanelFlag(StackPanel target,string title,bool current,Action<bool> change)
+        {
+            var box=new CheckBox{Content=title,IsChecked=current,Style=(Style)FindResource("PreferenceSwitch")};
+            box.Click+=(_,_)=>change(box.IsChecked==true);
+            target.Children.Add(box);
+        }
+        void PanelButton(StackPanel target,string text,Action action)
+        {
+            var btn=new Button{Content=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Stretch,
+                HorizontalAlignment=HorizontalAlignment.Stretch,Background=Brush("#22252B"),Padding=new(14,10,14,10),Margin=new(0,8,0,2)};
+            btn.Click+=(_,_)=>{try{action();}catch(Exception ex){Error(ex.Message);}};
+            target.Children.Add(btn);
+        }
+
+        var colorsPanel=new StackPanel{Margin=new(0,2,0,0)};
+        PanelRange(colorsPanel,L("السطوع","Brightness"),-100,100,1,picture.Brightness,v=>{picture.Brightness=(int)v;SaveSliders();engine?.Set("brightness",Mpv.F(v));});
+        PanelRange(colorsPanel,L("التباين","Contrast"),-100,100,1,picture.Contrast,v=>{picture.Contrast=(int)v;SaveSliders();engine?.Set("contrast",Mpv.F(v));});
+        PanelRange(colorsPanel,L("التشبع","Saturation"),-100,100,1,picture.Saturation,v=>{picture.Saturation=(int)v;SaveSliders();engine?.Set("saturation",Mpv.F(v));});
+        PanelRange(colorsPanel,L("الحدّة","Sharpening"),0,1,.05,picture.Sharpness,v=>{picture.Sharpness=v;SaveSliders();engine?.Set("sharpen",Mpv.F(v));});
+        PanelButton(colorsPanel,L("إعادة ضبط الألوان","Reset colors"),()=>{
+            picture.Brightness=0;picture.Contrast=0;picture.Saturation=0;picture.Sharpness=0;
+            SaveSliders();
+            engine?.Set("brightness","0");engine?.Set("contrast","0");engine?.Set("saturation","0");engine?.Set("sharpen","0");
+            DrawPane();
+        });
+        bool hasColorEdits=picture.Brightness!=0||picture.Contrast!=0||picture.Saturation!=0||picture.Sharpness>0;
+        SettingsTarget.Children.Add(new Expander{
+            Header=L("الألوان والسطوع","Colors & brightness"),
+            Foreground=Brush("#D8E6ED"),
+            Content=colorsPanel,
+            IsExpanded=hasColorEdits,
+            Margin=new(0,10,0,0)
+        });
+
+        var advancedPanel=new StackPanel{Margin=new(0,2,0,0)};
+        PanelFlag(advancedPanel,L("تنعيم التدرجات","Debanding"),picture.Deband,v=>{picture.Deband=v;SaveSliders();engine?.Set("deband",v?"yes":"no");});
+        PanelFlag(advancedPanel,L("تقليل التشويش","Denoising"),picture.Denoise,v=>{picture.Denoise=v;PictureChanged();});
+        PanelFlag(advancedPanel,L("تحويل HDR إلى SDR","Force SDR output"),picture.Sdr,v=>{picture.Sdr=v;PictureChanged();});
         string[] scale=["bilinear","bicubic","spline36","lanczos","ewa_lanczossharp"];
-        Choice(L("التحجيم","Scaling"),scale,Array.IndexOf(scale,picture.Scale),i=>{picture.Scale=scale[i];SaveSliders();engine?.Set("scale",scale[i]);},true);
-        Flag(L("تنعيم التدرجات","Debanding"),picture.Deband,v=>{picture.Deband=v;SaveSliders();engine?.Set("deband",v?"yes":"no");});
-        Flag(L("تقليل التشويش","Denoising"),picture.Denoise,v=>{picture.Denoise=v;PictureChanged();});
-        Range(L("الحدّة","Sharpening"),0,1,.05,picture.Sharpness,v=>{picture.Sharpness=v;SaveSliders();engine?.Set("sharpen",Mpv.F(v));});
-        Range(L("السطوع","Brightness"),-100,100,1,picture.Brightness,v=>{picture.Brightness=(int)v;SaveSliders();engine?.Set("brightness",Mpv.F(v));});
-        Range(L("التباين","Contrast"),-100,100,1,picture.Contrast,v=>{picture.Contrast=(int)v;SaveSliders();engine?.Set("contrast",Mpv.F(v));});
-        Range(L("التشبع","Saturation"),-100,100,1,picture.Saturation,v=>{picture.Saturation=(int)v;SaveSliders();engine?.Set("saturation",Mpv.F(v));});
+        PanelChoice(advancedPanel,L("التحجيم","Scaling"),scale,Array.IndexOf(scale,picture.Scale),i=>{picture.Scale=scale[i];SaveSliders();engine?.Set("scale",scale[i]);},true);
         string[] tones=["auto","bt.2390","spline","reinhard","hable","clip"];
-        Choice("HDR · Tone mapping",tones,Array.IndexOf(tones,picture.Tone),i=>{picture.Tone=tones[i];PictureChanged();},true);
-        Flag(L("تحويل HDR إلى SDR","Force SDR output"),picture.Sdr,v=>{picture.Sdr=v;PictureChanged();});
+        PanelChoice(advancedPanel,"HDR · Tone mapping",tones,Array.IndexOf(tones,picture.Tone),i=>{picture.Tone=tones[i];PictureChanged();},true);
+        PanelButton(advancedPanel,TitleFor("info"),()=>Switch("info"));
+        bool hasAdvancedEdits=picture.Sdr||picture.Tone!="auto"||picture.Deband||picture.Denoise;
+        SettingsTarget.Children.Add(new Expander{
+            Header=L("خيارات متقدمة","Advanced options"),
+            Foreground=Brush("#D8E6ED"),
+            Content=advancedPanel,
+            IsExpanded=hasAdvancedEdits,
+            Margin=new(0,6,0,0)
+        });
+
         if(titlePicture==null)Label(L("يحفظ المشغّل تعديلات كل فئة. افتح الفئة المناسبة عند المشاهدة.","Changes are saved per category. Select your category when watching."));
     }
 
@@ -122,39 +184,44 @@ public partial class PlayerWindow
     }
     void AdvancedPane()
     {
-        Row(L("الإعدادات الأساسية","Basic settings"),()=>Switch("basic"));
-        Row(L("اختيار مخرج صوت للمشغّل","Choose a Player audio output"),()=>Switch("output"));
-        Row("Capture & Studio",()=>{
-            if(System.Threading.Mutex.TryOpenExisting(@"Local\Kairos.Engine",out var lease))
-            {
-                lease.Dispose();
-                Note(L("محرك التسجيل مستخدم في Stable أو Kairos. المشغّل متاح بشكل مستقل.","Stable or Kairos is using capture. Player remains available."));
-                return;
-            }
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!,"--capture"){UseShellExecute=false});
-        });
+        if(embeddedSettings==null)
+            Row(L("الإعدادات الأساسية","Basic settings"),()=>Switch("basic"));
         string[] modes=["auto-safe","d3d11va","nvdec","auto-copy","no"];
         Choice("Hardware Decoding",modes,Array.IndexOf(modes,prefs.Hardware),i=>{prefs.Hardware=modes[i];engine?.Set("hwdec",prefs.Hardware);},true);
-        Row(TitleFor("view"),()=>Switch("view"));
-        Row(L("فتح مجلد إعدادات mpv","Open mpv configuration"),()=>OpenPath(folder));
-        Row(L("استيراد إعدادات أو سكربت","Import config or scripts"),Import);
-        Label("mpv.conf   ·   input.conf   ·   scripts/*.lua   ·   shaders/*.glsl");
-        var profile=Entry(L("ملف تعريف mpv","mpv profile"));
-        Row(L("تطبيق الملف","Apply profile"),()=>{if(profile.Text.Trim()!="")engine?.Cmd("apply-profile",profile.Text.Trim());});
-        var property=Entry(L("خاصية mpv مثل sub-scale","mpv property, e.g. sub-scale"));
-        var value=Entry(L("القيمة","Value"));
-        Pair(L("قراءة","Read"),()=>{
-            string key=property.Text.Trim();
-            engine?.Send(m=>{string v=m.Get(key);Post(()=>value.Text=v);});
-        },L("تعيين","Set"),()=>{
-            if(property.Text.Trim()!="")engine?.Set(property.Text.Trim(),value.Text);
-        });
-        var filter=Entry("vf   ·   lavfi=[hflip]");
-        Row(L("إضافة فلتر فيديو","Add video filter"),()=>{if(filter.Text.Trim()!="")engine?.Cmd("vf","add",filter.Text);});
+        Row(L("اختيار مخرج صوت للمشغّل","Choose a Player audio output"),()=>Switch("output"));
         Row(L("تطبيقات Windows الافتراضية","Windows default apps"),()=>{
             if(WorkspaceDialog.Show(this,L("إضافة مشغّل UTA إلى قائمة التطبيقات ثم فتح إعدادات Windows لتختار بنفسك؟","Register UTA Player as an option and open Windows Settings for your choice?"),prefs.Arabic))LocalFiles.Register();
         });
-        Row(TitleFor("about"),()=>Switch("about"));
+        Pair(L("مجلد إعدادات mpv","mpv config folder"),()=>OpenPath(folder),L("استيراد سكربت أو إعداد","Import config / script"),Import);
+        if(embeddedSettings==null)
+        {
+            Row("Capture & Studio",()=>{
+                if(System.Threading.Mutex.TryOpenExisting(@"Local\Kairos.Engine",out var lease))
+                {
+                    lease.Dispose();
+                    Note(L("محرك التسجيل مستخدم في Stable أو Kairos. المشغّل متاح بشكل مستقل.","Stable or Kairos is using capture. Player remains available."));
+                    return;
+                }
+                Process.Start(new ProcessStartInfo(Environment.ProcessPath!,"--capture"){UseShellExecute=false});
+            });
+            Row(TitleFor("view"),()=>Switch("view"));
+            Row(TitleFor("about"),()=>Switch("about"));
+        }
+        PanelGroup(L("أدوات مطوري MPV","MPV developer tools"),false,()=>{
+            Label("mpv.conf   ·   input.conf   ·   scripts/*.lua   ·   shaders/*.glsl");
+            var profile=Entry(L("ملف تعريف mpv","mpv profile"));
+            Row(L("تطبيق الملف","Apply profile"),()=>{if(profile.Text.Trim()!="")engine?.Cmd("apply-profile",profile.Text.Trim());});
+            var property=Entry(L("خاصية mpv مثل sub-scale","mpv property, e.g. sub-scale"));
+            var value=Entry(L("القيمة","Value"));
+            Pair(L("قراءة","Read"),()=>{
+                string key=property.Text.Trim();
+                engine?.Send(m=>{string v=m.Get(key);Post(()=>value.Text=v);});
+            },L("تعيين","Set"),()=>{
+                if(property.Text.Trim()!="")engine?.Set(property.Text.Trim(),value.Text);
+            });
+            var filter=Entry("vf   ·   lavfi=[hflip]");
+            Row(L("إضافة فلتر فيديو","Add video filter"),()=>{if(filter.Text.Trim()!="")engine?.Cmd("vf","add",filter.Text);});
+        });
     }
 
     void OutputPane()

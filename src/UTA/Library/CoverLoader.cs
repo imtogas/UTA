@@ -45,26 +45,55 @@ internal sealed partial class Hub
         tile.Unloaded+=(_,_)=>shelf.ScrollChanged-=Scrolled;
     }
 
-    static readonly Brush Placeholder=CreatePlaceholder();
-    static Brush CreatePlaceholder()
+    static readonly Brush Placeholder=CreatePlaceholder(false);
+    static readonly Brush LandscapeSkeleton=CreatePlaceholder(true);
+    // Two reusable drawings instead of per-tile timers or animated masks.
+    static Brush CreatePlaceholder(bool landscape)
     {
-        var brush=new LinearGradientBrush(Color.FromRgb(30,38,46),Color.FromRgb(46,58,66),55);
+        double h=landscape?90:240;
+        var drawing=new DrawingGroup();
+        using(var dc=drawing.Open())
+        {
+            var baseLayer=new LinearGradientBrush(Color.FromRgb(30,33,40),Color.FromRgb(49,54,64),22);
+            baseLayer.GradientStops.Insert(1,new(Color.FromRgb(59,65,76),.42));
+            dc.DrawRectangle(baseLayer,null,new Rect(0,0,160,h));
+            var bar=new SolidColorBrush(Color.FromArgb(34,255,255,255));
+            dc.DrawRoundedRectangle(bar,null,new Rect(13,h-39,103,8),4,4);
+            dc.DrawRoundedRectangle(bar,null,new Rect(13,h-23,65,6),3,3);
+            dc.DrawRoundedRectangle(bar,null,new Rect(124,10,24,15),6,6);
+        }
+        var brush=new DrawingBrush(drawing){Stretch=Stretch.Fill};
         brush.Freeze();
         return brush;
     }
 
+    // During playback reuse local artwork only, without starting a video decoder.
+    internal Task<BitmapSource?> NextArtwork(QueuePlan plan,Asset file)
+    {
+        bool safe=Done(file)||(!db.Options.HideSpoilers&&!db.Options.HideEpisodeImages);
+        if(safe&&previews.TryGetValue((file.Path,file.Stamp),out var image))
+            return Task.FromResult<BitmapSource?>(image);
+        var paths=LandscapePaths(plan.Work,plan.Files.Values,file,safe);
+        return Task.Run(()=>paths.Where(p=>!string.IsNullOrWhiteSpace(p))
+            .Select(p=>DecodeArt(p!,200)).FirstOrDefault(b=>b!=null),lifetime.Token);
+    }
+
     void LoadLandscape(Border tile,Asset[] title,Asset file)
     {
-        var work=For(title);
+        bool safe=!db.Options.HideSpoilers||Done(file);
+        tile.Background=LandscapeSkeleton;
+        LoadImage(tile,LandscapePaths(For(title),title,file,safe),540,safe?file:null,landscape:true);
+    }
+
+    string?[] LandscapePaths(Work work,IEnumerable<Asset> title,Asset file,bool safe)
+    {
         string? Cached(string? url)=>string.IsNullOrWhiteSpace(url)?null:Metadata.ArtPath(db,url);
         var folder=Path.GetDirectoryName(file.Path)!;
-        bool safe=!db.Options.HideSpoilers||Done(file);
-        tile.Background=Placeholder;
         var episodes=work.Data?.Episodes.Where(e=>e.Season>0&&e.Number>0).OrderBy(e=>e.Season).ThenBy(e=>e.Number).ToArray()??[];
         bool useNumbers=UseProviderNumbers(episodes,title.Where(x=>x.Name.Season<0).Select(x=>x.Name.Episode).DefaultIfEmpty(1));
-        LoadImage(tile,[safe?Cached(Info(file,episodes,useNumbers)?.Still):null,Cached(work.Data?.Backdrop),
+        return [safe?Cached(Info(file,episodes,useNumbers)?.Still):null,Cached(work.Data?.Backdrop),
             Path.Combine(folder,"fanart.jpg"),Path.Combine(folder,"backdrop.jpg"),
-            work.Poster,Cached(work.PosterUrl),Cached(work.Data?.Poster),Path.Combine(folder,"poster.jpg")],540,safe?file:null);
+            work.Poster,Cached(work.PosterUrl),Cached(work.Data?.Poster),Path.Combine(folder,"poster.jpg")];
     }
 
     void LoadCover(Border tile,Asset[] a,bool wide=false,Asset? fallback=null,Action<BitmapSource>? onReady=null)
@@ -80,7 +109,7 @@ internal sealed partial class Hub
             wide?1440:310,wide?null:fallback??a[0],onReady);
     }
 
-    void LoadImage(Border tile,string?[] paths,int width,Asset? fallback,Action<BitmapSource>? onReady=null,bool episode=false)
+    void LoadImage(Border tile,string?[] paths,int width,Asset? fallback,Action<BitmapSource>? onReady=null,bool episode=false,bool landscape=false)
     {
         if(tile.IsLoaded)Start();else tile.Loaded+=Ready;
         void Ready(object sender,RoutedEventArgs args){tile.Loaded-=Ready;Start();}
@@ -116,7 +145,9 @@ internal sealed partial class Hub
                     }
                 }
                 finally{decoding.Release();}
-                if(fallback!=null&&!Stale())LocalArt(tile,fallback,episode);
+                if(Stale())return;
+                if(fallback!=null)LocalArt(tile,fallback,episode,landscape);
+                else if(landscape)tile.Background=Ui.Glass.Surface;
             }
             catch(OperationCanceledException){}
             catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}
@@ -159,13 +190,21 @@ internal sealed partial class Hub
     {
         if(!SystemParameters.ClientAreaAnimation||Owner.Testing)return;
         var lift=new TranslateTransform();
-        poster.RenderTransform=lift;
+        var tilt=new SkewTransform();
+        poster.RenderTransformOrigin=new(.5,.5);
+        poster.RenderTransform=new TransformGroup{Children={tilt,lift}};
+        poster.MouseMove+=(_,e)=>{
+            var p=e.GetPosition(poster);
+            double x=p.X/Math.Max(1,poster.ActualWidth)-.5;
+            double y=p.Y/Math.Max(1,poster.ActualHeight)-.5;
+            tilt.AngleX=-1.6*y;tilt.AngleY=2*x;lift.X=3*x;
+        };
         void Move(double y)=>lift.BeginAnimation(TranslateTransform.YProperty,
             new DoubleAnimation(y,TimeSpan.FromMilliseconds(125)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
-        var rim=new SolidColorBrush(Colors.Transparent);
+        var rim=new SolidColorBrush(Color.FromArgb(35,255,255,255));
         poster.BorderThickness=new(1);poster.BorderBrush=rim;
         void Light(Color color)=>rim.BeginAnimation(SolidColorBrush.ColorProperty,new ColorAnimation(color,TimeSpan.FromMilliseconds(145)));
-        poster.MouseEnter+=(_,_)=>{Move(-3);Light(Color.FromArgb(165,101,223,178));};
-        poster.MouseLeave+=(_,_)=>{Move(0);Light(Colors.Transparent);};
+        poster.MouseEnter+=(_,_)=>{Move(-3);Light(B(mint).Color);};
+        poster.MouseLeave+=(_,_)=>{tilt.AngleX=tilt.AngleY=lift.X=0;Move(0);Light(Color.FromArgb(35,255,255,255));};
     }
 }

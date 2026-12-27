@@ -36,7 +36,7 @@
     <StackPanel Margin="32,26,32,30">
         <DockPanel LastChildFill="False">
             <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center">
-                <Image Source="/UTA;component/Assets/Branding/UTA-Mark.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Image Source="/UTA;component/Assets/Branding/UTA-Genesis.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock Text="UTA" FontSize="23" Margin="9,0,0,0" FontWeight="Bold"/>
             </StackPanel>
             <Button x:Name="LanguageButton" DockPanel.Dock="Right" Click="ChangeLanguage" Padding="12,6" Background="#1C2230"/>

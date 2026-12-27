@@ -1,4 +1,5 @@
 #Requires -Version 7
+param([switch]$IconsOnly)
 # Export vector artwork measured in the supplied 1254 × 1254 reference's coordinate system.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationCore,WindowsBase,PresentationFramework
@@ -47,10 +48,16 @@ function Write-UtaAsset([string]$name,[int]$size,[int]$side,[int]$originX,[int]$
         [IO.File]::WriteAllBytes("$dir\$name.png",$data)
     } else { return ,$data }
 }
+if(!$IconsOnly){
 Write-UtaAsset 'UTA-Symbol' 2048 600 337 180 2
 Write-UtaAsset 'UTA-Full' 2400 1254 0 0 4
 Write-UtaAsset 'UTA-Dark' 2400 1254 0 0 4 $true
 Write-UtaAsset 'UTA-Mark' 256 600 337 180 2
+}
+
+# Application identity is independent of the user's in-app color preference.
+$paths=@(@('#FFFFFF',$deep),@('#F43F5E',$light))
+Write-UtaAsset 'UTA-Genesis' 256 600 337 180 2
 $sizes=16,24,32,48,64,128,256
 $ms=[IO.MemoryStream]::new()
 $writer=[IO.BinaryWriter]::new($ms)

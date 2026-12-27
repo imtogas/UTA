@@ -18,6 +18,7 @@ internal sealed partial class Hub
     readonly List<Action> railHighlights=[];
     void RefreshRail()
     {
+        navigationGlass.Background=Glass.Surface;
         language.Content=arabic()?"English":"العربية";
         var key=(collapsed,arabic());
         if(lastRail!=key)
@@ -67,11 +68,6 @@ internal sealed partial class Hub
         language=Btn(arabic()?"English":"العربية",()=>{Owner.Section("lang");Open();});
         language.Background=Brushes.Transparent;language.Padding=new(12,3,12,3);
         DockPanel.SetDock(language,Dock.Right);bar.Children.Add(language);
-        themeSwitch=new CheckBox{Content="New Genesis",Margin=new(3,0,0,0),IsChecked=Genesis.Enabled,VerticalAlignment=VerticalAlignment.Center,
-            FlowDirection=FlowDirection.LeftToRight,Style=(Style)Owner.FindResource("PreferenceSwitch")};
-        themeSwitch.Click+=(_,_)=>SetGenesis(themeSwitch.IsChecked==true);
-        var chip=new Border{Child=themeSwitch,BorderThickness=new(1),BorderBrush=B("#41444A"),CornerRadius=new(18),Padding=new(8,0,6,0),Margin=new(4,6,8,6)};
-        DockPanel.SetDock(chip,Dock.Right);bar.Children.Add(chip);
         var brand=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(19,0,0,0),Background=Brushes.Transparent};
         var mark=new Image{Height=28};
         mark.SetResourceReference(Image.SourceProperty,"UtaLogo");
@@ -84,7 +80,7 @@ internal sealed partial class Hub
     Border? railMarker;
     void Sidebar()
     {
-        rail.Width=collapsed?54:194;rail.Margin=new(8,5,8,8);
+        rail.Width=collapsed?54:194;rail.Margin=new(6,5,6,8);
         void Group(string label)
         {
             if(!collapsed){var t=T(label,11,muted,true);t.Margin=new(15,13,0,4);rail.Children.Add(t);}
@@ -124,7 +120,9 @@ internal sealed partial class Hub
                 else if(!active)indicator.Visibility=Visibility.Hidden;
                 txt.Foreground=glyph.Foreground=B(active?mint:"#DBDDE2");
                 txt.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
-                b.Background=active?B("#15372F"):b.IsMouseOver?B("#232A32"):Brushes.Transparent;
+                b.Background=active?B("#15372F"):b.IsMouseOver?B("#16FFFFFF"):Brushes.Transparent;
+                b.BorderThickness=new(1);
+                b.BorderBrush=active?Glass.Edge:Brushes.Transparent;
             }
             railHighlights.Add(Paint);
             b.MouseEnter+=(_,_)=>Paint();
@@ -157,7 +155,7 @@ internal sealed partial class Hub
     {
         var settings=db.Options;
         var order=OrderHome(settings.HomeOrder);
-        Say(L("ترتيب الصفحة الرئيسية","Home layout"));
+        var panel=new StackPanel{Margin=new(0,4,0,4)};
         for(int i=0;i<order.Length;i++)
         {
             int index=i;
@@ -169,11 +167,22 @@ internal sealed partial class Hub
                 db.Put("main",settings);
                 Render();
             }
+            var line=new WrapPanel{Margin=new(2,2,2,2)};
             var up=Btn("↑",()=>Move(-1));up.IsEnabled=i>0;up.ToolTip=L("لأعلى","Move up");
             var down=Btn("↓",()=>Move(1));down.IsEnabled=i<order.Length-1;down.ToolTip=L("لأسفل","Move down");
             string label=order[i] switch{"capture"=>L("التصوير والمونتاج","Capture & Studio"),"quick"=>L("وصول سريع","Quick actions"),_=>Label(order[i])};
-            Row(up,down,T(label));
+            line.Children.Add(up);
+            line.Children.Add(down);
+            line.Children.Add(T(label));
+            panel.Children.Add(line);
         }
+        body.Children.Add(new Expander{
+            Header=L("ترتيب الصفحة الرئيسية","Home layout"),
+            Foreground=B("#E5EAF1"),
+            Content=panel,
+            IsExpanded=false,
+            Margin=new(6,10,6,4)
+        });
     }
 
     void Home()
@@ -194,7 +203,7 @@ internal sealed partial class Hub
         motto.FlowDirection=FlowDirection.LeftToRight;motto.Margin=new(8,0,8,4);
         heading.Children.Add(motto);
         banner.Children.Add(heading);header.Children.Add(banner);body.Children.Add(header);
-        if(Genesis.Enabled)GenesisBanner(shows.Values.Where(InContinue).OrderByDescending(LastContinue).FirstOrDefault());
+        GenesisBanner(shows.Values.Where(InContinue).OrderByDescending(LastContinue).FirstOrDefault());
         if(compact)
         {
             void Fit()=>DockPanel.SetDock(quick,header.ActualWidth<725?Dock.Bottom:Dock.Right);
@@ -224,12 +233,26 @@ internal sealed partial class Hub
                 case "quick":
                     if(!compact){quick.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(quick);}
                     break;
-                case "continue":Shelf("continue",shows.Values.Where(InContinue).OrderByDescending(LastContinue));break;
+                case "continue":
+                    Shelf("continue",shows.Values.Where(InContinue).OrderByDescending(LastContinue));
+                    break;
                 case "new":Shelf("new",shows.Values.OrderByDescending(a=>a.Max(x=>x.Added)));break;
                 case "later":Shelf("later",shows.Values.Where(a=>For(a).Later).OrderBy(TitleOf));break;
             }
         }
-        if(shows.Count==0)Say(L("أضف مجلد وسائط لعرض أحدث الأعمال ومتابعة المشاهدة هنا.","Add a media folder to see recent titles and continue watching here."));
+        if(shows.Count==0)
+        {
+            var welcome=new StackPanel();
+            welcome.Children.Add(T(L("ابدأ بإضافة مجلد الوسائط","Start by adding a media folder"),18,"#F2F3F5",true));
+            welcome.Children.Add(T(L("اختر مجلد الأنمي أو الأفلام أو المسلسلات، وسيقوم UTA بتنظيمه تلقائيًا دون نقل ملفاتك.","Pick your anime, movies, or shows folder. UTA organizes everything without moving your files."),14,muted));
+            var startActions=new WrapPanel{Margin=new(0,10,0,0)};
+            startActions.Children.Add(OutlinedAction("plus",L("إضافة مجلد وسائط","Add media folder"),()=>FolderMenu()));
+            startActions.Children.Add(IconAction("folder-open",L("فتح فيديو مباشرة","Open a video directly"),()=>Owner.Section("file")));
+            welcome.Children.Add(startActions);
+            var card=Tile(welcome,"#1B1D22");
+            card.Padding=new(18,16,18,16);
+            body.Children.Add(card);
+        }
     }
     static bool Running(string name)
     {
@@ -256,7 +279,7 @@ internal sealed partial class Hub
         try{
             if(!Running(AppInfo.EngineMutex))
             {
-                settingsGroup=7;
+                settingsGroup=5;
                 Go("sources");
                 return;
             }
@@ -301,12 +324,12 @@ internal sealed partial class Hub
         }
         return null;
     }
-    void LocalArt(Border tile,Asset item,bool episode=false)
+    void LocalArt(Border tile,Asset item,bool episode=false,bool landscape=false)
     {
         var fallback=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         fallback.Children.Add(new PhIcon{Kind="film-strip",Size=25,Foreground=B("#4D807C"),HorizontalAlignment=HorizontalAlignment.Center});
         if(!episode&&(tile.Width>80||double.IsNaN(tile.Width)))fallback.Children.Add(T(L("صورة غير متاحة","Artwork unavailable"),11,muted));
-        tile.Background=B("#23262C");tile.Child=fallback;
+        tile.Background=landscape?Glass.Surface:B("#23262C");tile.Child=landscape?null:fallback;
         if(Owner.Testing)return;
         if(tile.IsLoaded)Load();else tile.Loaded+=(_,_)=>Load();
         async void Load()
@@ -334,7 +357,7 @@ internal sealed partial class Hub
                 if(!tile.IsVisible)return;
                 var art=new ImageBrush(image){Stretch=Stretch.UniformToFill,RelativeTransform=arabic()?new ScaleTransform(-1,1,.5,.5):Transform.Identity};
                 ShowArt(tile,art);
-                tile.Child=episode?null:new Border{Background=B("#CE050B19"),VerticalAlignment=VerticalAlignment.Bottom,Child=T(L("صورة محلية","Local thumbnail"),11)};
+                tile.Child=episode||landscape?null:new Border{Background=B("#CE050B19"),VerticalAlignment=VerticalAlignment.Bottom,Child=T(L("صورة محلية","Local thumbnail"),11)};
             }catch(Exception ex){if(!ending)Player.AppLog.Write(db.Folder,ex.Message);}
         }
     }

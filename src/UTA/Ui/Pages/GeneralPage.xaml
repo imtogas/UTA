@@ -5,29 +5,6 @@
     <StackPanel>
         <TextBlock Style="{StaticResource Title}" Text="{l:T nav.general}"/>
 
-        <!-- Theme: one colour or two, worn by Discord's profile-theme rules; Kairos's own look until one is picked -->
-        <Border Style="{StaticResource Card}">
-            <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="{l:T general.cardTheme}"/>
-                <!-- The two squares, then two new colours by chance (Discord's dice) and Kairos's own look again, beside the squares -->
-                <StackPanel Orientation="Horizontal">
-                    <l:ThemeSquare First="{Binding ThemeFirst}" Second="{Binding ThemeSecond}"/>
-                    <!-- One over the other beside the squares, as wide as each other -->
-                    <StackPanel VerticalAlignment="Top" Margin="20,0,0,0">
-                        <Button Style="{StaticResource Ghost}" Command="{Binding RandomThemeCommand}" Padding="12,7"
-                                AutomationProperties.Name="{l:T general.themeRandom}">
-                            <StackPanel Orientation="Horizontal">
-                                <l:PhIcon Kind="dice-five" Size="18" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{l:T general.themeRandom}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource Ghost}" Content="{l:T general.themeReset}" Command="{Binding ResetThemeCommand}" Padding="12,7" Margin="0,6,0,0"
-                                IsEnabled="{Binding IsKairosTheme, Converter={StaticResource Eq}, ConverterParameter=False}"/>
-                    </StackPanel>
-                </StackPanel>
-            </StackPanel>
-        </Border>
-
         <!-- Startup -->
         <Border Style="{StaticResource Card}">
             <StackPanel>

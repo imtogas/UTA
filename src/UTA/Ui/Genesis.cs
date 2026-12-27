@@ -5,44 +5,24 @@ using UTA.Settings;
 
 namespace UTA.Ui;
 
-// Profile-local opt-in. Workspace and Capture run in separate processes.
-// Never overwrite capture settings or the user's underlying custom palette.
+// Workspace, Capture and the tray share one visual identity, independent of legacy profile data.
 internal static class Genesis
 {
-    static string Marker=>Path.Combine(SettingsStore.LocalDataDir,"new-genesis.theme");
-    internal static bool Enabled {get;private set;}=File.Exists(Marker);
     internal static readonly ThemeSeed Seed=new("new-genesis",0x100D15,0x201923,0x302330,
         0x41323F,0xFFFFFF,0xC8BDCD,0xFF5474,0xFF91AD,0xD3BFFF,0xFF958F)
         {Mantle=0x151019,Crust=0x0D0C10};
     internal static void ApplyCapture(ResourceDictionary resources, AppearanceSettings appearance)
     {
         resources["UtaLogo"]=Logo;
-        ThemeAccent.Apply(resources,Enabled?ThemePalette.From(Seed):ThemeChoice.Resolve(appearance));
+        ThemeAccent.Apply(resources,ThemePalette.From(Seed));
     }
-    internal static bool Sync()
-    {
-        bool next=File.Exists(Marker);
-        if(next==Enabled)return false;
-        Enabled=next;
-        return true;
-    }
-    internal static void Select(bool enabled)
-    {
-        if(enabled){
-            Directory.CreateDirectory(SettingsStore.LocalDataDir);
-            File.WriteAllText(Marker,"New Genesis");
-        }
-        else File.Delete(Marker);
-        Enabled=enabled;
-        foreach(var (code,brush) in brushes)
-            if(!brush.IsFrozen)brush.Color=ColorOf(code);
-    }
-
     static readonly Dictionary<string,string> colors=new(){
         ["#1C1F24"]="#201923",["#90CEA1"]="#FFF0F4",["#3CBEC9"]="#FF7392",["#00B3E5"]="#CA99FF",
         ["#101114"]="#0D0C10",["#15171B"]="#141017",["#181A1E"]="#16111B",["#202328"]="#211A25",
         ["#1B1D22"]="#19171E",["#22252B"]="#231B28",["#23262C"]="#2A212F",["#232A32"]="#302330",
         ["#303238"]="#40323F",["#334051"]="#3D2B3E",["#343942"]="#453344",["#393D44"]="#453344",
+        ["#10171E"]="#14101B",["#374650"]="#453344",
+        ["#25303D"]="#2B1F2E",["#DC202B38"]="#DC261B29",["#41444A"]="#453344",
         ["#354B49"]="#56253A",["#395052"]="#56253A",["#164337"]="#562034",["#15372F"]="#471828",
         ["#183A32"]="#471828",["#21413D"]="#512036",["#193331"]="#462134",
         ["#65DFB2"]="#FF5474",["#65E7B9"]="#FF809B",["#79EBC2"]="#FF97B1",
@@ -51,7 +31,7 @@ internal static class Genesis
         ["#6B22BB93"]="#6BF43F5E",["#0022BB93"]="#00F43F5E",
         ["#75219C91"]="#75AB71CE",["#00219C91"]="#00AB71CE"
     };
-    static Color ColorOf(string code)=>(Color)ColorConverter.ConvertFromString(Enabled?colors.GetValueOrDefault(code,code):code);
+    static Color ColorOf(string code)=>(Color)ColorConverter.ConvertFromString(colors.GetValueOrDefault(code,code));
     [ThreadStatic] static Dictionary<string,SolidColorBrush>? cache;
     static Dictionary<string,SolidColorBrush> brushes=>cache??=new();
     internal static SolidColorBrush Brush(string code)
@@ -67,9 +47,8 @@ internal static class Genesis
         image.Freeze();return image;
     }
     static readonly Lazy<BitmapImage> stage=new(()=>Artwork("NewGenesis"));
-    static readonly Lazy<ImageSource> classic=new(()=>Artwork("UTA-Mark"));
     internal static BitmapImage Stage=>stage.Value;
-    internal static ImageSource Logo=>Enabled?split.Value:classic.Value;
+    internal static ImageSource Logo=>split.Value;
     static readonly Lazy<ImageSource> split=new(()=>{
         // Original UTA-Symbol.svg contours, including the note cutout.
         var drawing=new DrawingGroup();

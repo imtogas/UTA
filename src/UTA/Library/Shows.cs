@@ -191,6 +191,7 @@ internal sealed partial class Hub
     }
     void EpisodeImage(Border tile,Asset file,string? url)
     {
+        var scroll=this.scroll;
         void Check()
         {
             if(!tile.IsVisible || !scroll.IsAncestorOf(tile))return;
@@ -223,31 +224,52 @@ internal sealed partial class Hub
             if(!ending&&b.IsVisible&&fallback!=null)LocalArt(b,fallback,true);
         }
     }
+    internal void OpenSubtitlesReview(Asset[] a,Asset f)=>Subtitles(a,f);
     void Subtitles(Asset[] a,Asset f)
     {
         body.Children.Clear();scroll.ScrollToTop();
-        var w=For(a);Say(Path.GetFileName(f.Path),20,mint);
+        var w=For(a);
+        Row(Btn("‹  "+TitleOf(a),Render));
+        Say(Path.GetFileName(f.Path),20,mint);
         void Link(string? path,bool learn=false){
             if(path==null)w.Links.Remove(f.Path);else w.Links[f.Path]=path;
             if(learn && path!=null)w.Aliases.Add(assets.First(x=>x.Path==path).Name.Title);
             Save(a);
         }
-        Row(Btn("‹ "+TitleOf(a),Render),Btn(L("تلقائي","Automatic"),()=>Link(null)),Btn(L("مدمجة فقط","Embedded only"),()=>Link("")),
-            Btn(L("اختيار ملف","Browse"),()=>{if(PickFile("Subtitles|*.srt;*.ass;*.ssa;*.vtt;*.sup;*.sub;*.idx") is {} file)Link(file);}));
+        Row(IconAction("sparkle",L("تلقائي","Automatic"),()=>Link(null)),
+            IconAction("closed-captioning",L("مدمجة فقط","Embedded only"),()=>Link("")),
+            IconAction("folder-open",L("اختيار ملف","Browse"),()=>{if(PickFile("Subtitles|*.srt;*.ass;*.ssa;*.vtt;*.sup;*.sub;*.idx") is {} file)Link(file);}));
         Say(L("الدرجات من 100. اختر ملفًا لهذه الحلقة أو احفظ اسمه البديل لبقية الحلقات.","Scores out of 100. Select a file once or learn its title for other episodes."));
-        var input=new TextBox{Width=290,Padding=new(8),Margin=new(5)};
-        Row(T(L("بحث في الترجمات","Filter subtitles")),input);
+        var searchWrap=new Grid{MaxWidth=360,HorizontalAlignment=HorizontalAlignment.Left,Margin=new(6,4,6,8)};
+        var input=new TextBox{Padding=new(32,8,10,8),MinWidth=290,ToolTip=L("بحث في الترجمات","Search subtitles")};
+        var searchIcon=new UTA.Ui.PhIcon{Kind="magnifying-glass",Size=15,Foreground=B(muted),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Margin=new(10,0,10,0),IsHitTestVisible=false};
+        var placeholder=new TextBlock{Text=L("بحث في الترجمات…","Search subtitles…"),Foreground=B(muted),Margin=new(34,0,12,0),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};
+        searchWrap.Children.Add(input);
+        searchWrap.Children.Add(searchIcon);
+        searchWrap.Children.Add(placeholder);
+        body.Children.Add(searchWrap);
         var list=new StackPanel();body.Children.Add(list);
         void Draw()
         {
+            placeholder.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
             list.Children.Clear();
             var candidates=input.Text.Length==0?matcher.Find(f,w):assets.Where(x=>x.Kind=="subs"&&x.Path.Contains(input.Text,StringComparison.OrdinalIgnoreCase)).Select(x=>new Link(x,0,""));
             foreach(var link in candidates.Take(60))
             {
                 var x=link.Sub;
-                var row=new WrapPanel();var btn=Btn($"{link.Score}   {link.Reason}    {x.Name.Lang}    {Path.GetFileName(x.Path)}",()=>Link(x.Path));
-                btn.ToolTip=x.Path;row.Children.Add(btn);row.Children.Add(Btn("+  "+x.Name.Title,()=>Link(x.Path,true)));list.Children.Add(row);
-                list.Children.Add(T(x.Path,12,muted));
+                var row=new DockPanel();
+                var learn=Btn("+  "+L("تعلم","Learn"),()=>Link(x.Path,true));
+                learn.ToolTip=x.Name.Title;
+                learn.Margin=new(8,0,0,0);
+                DockPanel.SetDock(learn,Dock.Right);
+                row.Children.Add(learn);
+                var detailsText=string.Join("   ·   ",new[]{link.Score>0?link.Score.ToString():"",link.Reason,x.Name.Lang,Path.GetFileName(x.Path)}.Where(s=>!string.IsNullOrWhiteSpace(s)));
+                var btn=Btn(new TextBlock{Text=detailsText,TextTrimming=TextTrimming.CharacterEllipsis},()=>Link(x.Path));
+                btn.HorizontalAlignment=HorizontalAlignment.Stretch;
+                btn.HorizontalContentAlignment=HorizontalAlignment.Left;
+                btn.ToolTip=x.Path;
+                row.Children.Add(btn);
+                list.Children.Add(MediaRow(row));
             }
         }
         input.TextChanged+=(_,_)=>Draw();Draw();
