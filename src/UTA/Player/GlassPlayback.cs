@@ -22,6 +22,7 @@ public partial class PlayerWindow
 
     void ToggleQuick()
     {
+        if(floating){Switch("share-quick");return;}
         if(QuickVisible){CloseQuick();return;}
         if(pane!=""||Side.Visibility==Visibility.Visible)HideSide();
         var glass=QuickPanel(details?.Audio??[],details?.Subs??[],state?.Audio??-1,state?.Sub??-1);
@@ -45,7 +46,7 @@ public partial class PlayerWindow
 
     internal Border QuickPanel(Track[] audio,Track[] subs,int aid,int sid)
     {
-        var row=new UniformGrid{Columns=3};
+        var row=new UniformGrid{Columns=floating?1:3};
         void Picker(string glyph,string name,string[] labels,int index,Action<int> choose)
         {
             var stack=new StackPanel{Margin=new(5,0,5,0)};
@@ -115,6 +116,15 @@ public partial class PlayerWindow
     void Feedback(string text,string icon="sparkle",double? level=null,bool hold=false)
     {
         if(!VideoActive||!IsActive||ending)return;
+        holdingHud=hold;
+        hudUntil=Environment.TickCount64+(level==null?1650:950);
+        if(floating)
+        {
+            Wake();
+            SharedTitle.Visibility=Visibility.Hidden;
+            SharedHud.Child=HudPanel(icon,text,level);
+            return;
+        }
         if(hudPopup==null)
         {
             hudPopup=new Popup{PlacementTarget=Shell,Placement=PlacementMode.Relative,AllowsTransparency=true,
@@ -126,8 +136,6 @@ public partial class PlayerWindow
         hudPopup.HorizontalOffset=Math.Max(0,(Shell.ActualWidth-panel.DesiredSize.Width)/2);
         hudPopup.VerticalOffset=mini?8:floating?94:72;
         hudPopup.Child=panel;
-        holdingHud=hold;
-        hudUntil=Environment.TickCount64+(level==null?1650:950);
         bool expand=!hudPopup.IsOpen||hidingHud;
         hidingHud=false;
         hudPopup.IsOpen=true;
@@ -156,6 +164,8 @@ public partial class PlayerWindow
     }
     void HideHud()
     {
+        SharedTitle.Visibility=Visibility.Visible;
+        SharedHud.Child=null;
         holdingHud=hidingHud=false;
         if(hudPopup!=null)hudPopup.IsOpen=false;
     }

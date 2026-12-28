@@ -31,6 +31,8 @@ public partial class PlayerWindow
     void HighlightActivePane()
     {
         string active=pane switch{
+            "share-quick"=>"more",
+            _ when pane.StartsWith("share-")=>pane[6..],
             "tracks" or "sync" or "subtitles"=>"tracks",
             "basic" or "basic-video" or "basic-audio" or "basic-playback" or "advanced" or "output"=>"basic",
             "list"=>"list",
@@ -186,6 +188,15 @@ public partial class PlayerWindow
         SideTitle.Text=TitleFor(pane);
         switch(pane)
         {
+            case "share-more": case "share-tracks": case "share-audio": case "share-image":
+                string key=pane[6..];
+                SideTitle.Text=panelButtons[key].ToolTip.ToString();
+                BuildChoices(key);
+                break;
+            case "share-quick":
+                SideTitle.Text=L("إعدادات سريعة","Quick settings");
+                SettingsTarget.Children.Add(QuickPanel(details?.Audio??[],details?.Subs??[],state?.Audio??-1,state?.Sub??-1));
+                break;
             case "basic": case "basic-video": case "basic-audio": case "basic-playback": BasicPane(); break;
             case "output": OutputPane(); break;
             case "about": AboutPane(); break;

@@ -127,6 +127,8 @@ public partial class PlayerWindow
     {
         var card=SeekCard(out var picture,out var label,out var chapterLabel);
         var stamp=SeekPopup(Seek,card);
+        GlassLayer? preview=null;
+        bool Open()=>preview!=null||stamp.IsOpen;
         ChapterMarkers.SizeChanged+=(_,_)=>DrawChapterMarkers(drawnChapters,drawnDuration);
         var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(185)};
         int version=0;
@@ -148,12 +150,18 @@ public partial class PlayerWindow
         {
             version++;delay.Stop();target=-1;
             stamp.IsOpen=false;
+            if(preview!=null)
+            {
+                preview.Dispose();
+                preview=null;
+                stamp.Child=card;
+            }
             ResetPicture();
         }
         closeSeekStamp=CloseStamp;
         delay.Tick+=async (_,_)=>{
             delay.Stop();
-            if(!prefs.SeekPreview||!stamp.IsOpen||ending||state?.Path!=file)return;
+            if(!prefs.SeekPreview||!Open()||ending||state?.Path!=file)return;
             if(Library.GameMode.Busy){ResetPicture();return;}
             if(busy){delay.Start();return;}
             busy=true;
@@ -162,7 +170,7 @@ public partial class PlayerWindow
             try
             {
                 var frame=await Task.Run(()=>PreviewFrame(path,at));
-                if(request!=version||!stamp.IsOpen||ending||state?.Path!=path||!prefs.SeekPreview)return;
+                if(request!=version||!Open()||ending||state?.Path!=path||!prefs.SeekPreview)return;
                 if(frame==null){ResetPicture();return;}
                 if(recentFrames.Count>=18)recentFrames.Remove(recentFrames.Keys.First());
                 recentFrames[at]=frame;
@@ -188,7 +196,7 @@ public partial class PlayerWindow
             chapterLabel.Visibility=chapter.Length>0?Visibility.Visible:Visibility.Collapsed;
             // Reserve the image slot once per hover. Decoding only repaints it and never
             // resizes or moves the popup, even while crossing a chapter boundary.
-            if(!stamp.IsOpen)
+            if(!Open())
             {
                 showFrames=prefs.SeekPreview&&state.Path.Length>0&&!Library.GameMode.Busy;
                 picture.Visibility=showFrames?Visibility.Visible:Visibility.Collapsed;
@@ -206,8 +214,20 @@ public partial class PlayerWindow
                     delay.Start();
                 }
             }
-            PositionSeekPopup(stamp,point.X,Seek.ActualWidth);
-            if(!stamp.IsOpen)stamp.IsOpen=true;
+            if(floating)
+            {
+                if(preview==null)
+                {
+                    stamp.Child=null;
+                    preview=new GlassLayer(Shell,card,passThrough:true);
+                }
+                preview.PlaceAbove(Seek,point.X);
+            }
+            else
+            {
+                PositionSeekPopup(stamp,point.X,Seek.ActualWidth);
+                if(!stamp.IsOpen)stamp.IsOpen=true;
+            }
             Wake();
         }
         Seek.PreviewMouseLeftButtonDown+=(_,e)=>{

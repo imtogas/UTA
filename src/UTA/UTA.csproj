@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -19,8 +20,8 @@
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))=/_/</PathMap>
     <AssemblyName>UTA</AssemblyName>
     <RootNamespace>UTA</RootNamespace>
-    <Version Condition="'$(UtaRelease)'!='true'">2.1.6-dev.1</Version>
-    <Version Condition="'$(UtaRelease)'=='true'">2.1.6</Version>
+    <Version Condition="'$(UtaRelease)'!='true'">2.1.7-dev.1</Version>
+    <Version Condition="'$(UtaRelease)'=='true'">2.1.7</Version>
     <DefineConstants Condition="'$(UtaRelease)'=='true'">$(DefineConstants);UTA_RELEASE</DefineConstants>
     <Product>UTA</Product>
     <Title Condition="'$(UtaRelease)'!='true'">UTA Dev</Title>

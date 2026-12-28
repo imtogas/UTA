@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -8,6 +10,10 @@ namespace UTA.Tests;
 
 public static class CreditsPlaybackTests
 {
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr hwnd,int index);
+    [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr hwnd,System.Drawing.Point point,uint flags);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [Test]
     public static void Countdown_resizes_the_live_surface_and_cancel_restores_it()=>TestKit.OnSta(()=>{
         var sample=Environment.GetEnvironmentVariable("UTA_EPISODE_SAMPLE");
@@ -48,6 +54,70 @@ public static class CreditsPlaybackTests
             Assert.True(w.EpisodeTitle.Text.Contains("2")&&w.EpisodeCaption.Visibility==Visibility.Visible,"Separate episode caption");
             Assert.True(w.TopBar.Parent!=w.Shell&&w.TimePair.Visibility==Visibility.Visible,"Windowed overlay");
             Assert.True(w.Screen.ActualHeight==w.Shell.ActualHeight,"Video fills client height");
+            var owner=new WindowInteropHelper(w).Handle;
+            // The offscreen player auto-hides its chrome while the pointer is outside.
+            void WakePlayer()
+            {
+                w.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,Key.F24)
+                    {RoutedEvent=Keyboard.PreviewKeyDownEvent});
+                w.TopBar.UpdateLayout();w.Transport.UpdateLayout();
+            }
+            WakePlayer();
+            var viewportBounds=w.Host.Child!.Controls[0].Bounds;
+            void CheckLayer(FrameworkElement control)
+            {
+                var handle=((HwndSource)PresentationSource.FromVisual(control)).Handle;
+                Assert.True(GetAncestor(handle,2)==owner&&handle!=owner,$"{control.Name} child of shared HWND");
+                Assert.True(IsWindowVisible(handle),$"{control.Name} HWND visible ({control.Visibility}, {control.IsVisible})");
+                Assert.True((GetWindowLongW(handle,-20)&0x80000)!=0,"Per-pixel glass");
+                var relative=control.PointToScreen(new Point())-w.Shell.PointToScreen(new Point());
+                var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(w.Shell);
+                var far=control.PointToScreen(new Point(control.ActualWidth,control.ActualHeight))-w.Shell.PointToScreen(new Point());
+                Assert.True(Math.Min(relative.X,far.X)>=-1&&relative.Y>=-1&&Math.Max(relative.X,far.X)<=w.Shell.ActualWidth*dpi.DpiScaleX+2&&
+                    far.Y<=w.Shell.ActualHeight*dpi.DpiScaleY+2,"Controls inside player");
+                // The origin of a right-to-left pane is the right edge.
+                var center=new System.Drawing.Point((int)((relative.X+far.X)/2),(int)((relative.Y+far.Y)/2));
+                Assert.True(ChildWindowFromPointEx(owner,center,1)==handle,$"{control.Name} above video");
+                Assert.True(control.TryFindResource("Bare")!=null,"Inherited window resources");
+                if(control==w.TopBar)Assert.True(Math.Abs(relative.Y)<=1&&Math.Abs(relative.X)<=1,"Header pinned to player origin");
+                Assert.True(w.Host.Child.Controls[0].Bounds==viewportBounds,"Stable native video bounds");
+            }
+            CheckLayer(w.TopBar);CheckLayer(w.Seek);
+            Wait(()=>!IsWindowVisible(((HwndSource)PresentationSource.FromVisual(w.TopBar)).Handle),"Pointer-out hides chrome");
+            Assert.True(w.Host.Child.Controls[0].Bounds==viewportBounds,"Video stable while hidden");
+            w.Left-=340;w.Top+=125;
+            WakePlayer();
+            w.UpdateLayout();
+            CheckLayer(w.TopBar);CheckLayer(w.Seek);
+            var card=PlayerWindow.SeekCard(out var picture,out var clock,out _);
+            picture.Visibility=Visibility.Visible;
+            clock.Text="00:12";
+            using(var preview=new GlassLayer(w.Shell,card,passThrough:true))
+            {
+                double? y=null;
+                foreach(var x in new[]{0d,w.Seek.ActualWidth/2,w.Seek.ActualWidth})
+                {
+                    preview.PlaceAbove(w.Seek,x);
+                    card.UpdateLayout();
+                    CheckLayer(card);
+                    var point=card.PointToScreen(new Point(0,card.ActualHeight));
+                    Assert.True(point.Y<w.Seek.PointToScreen(new Point()).Y,"Preview above progress bar");
+                    Assert.True(y==null||Math.Abs(point.Y-y.Value)<1,"Stable preview");
+                    y=point.Y;
+                }
+            }
+            var tools=(StackPanel)((Border)w.Actions.Children[0]).Child;
+            foreach(int i in new[]{0,1,2,3})
+            {
+                ((Button)tools.Children[i]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                w.Side.UpdateLayout();
+                Assert.True(w.Side.IsVisible&&w.Pane.Children.Count>0,"Shared choices");
+                CheckLayer(w.Side);
+            }
+            w.Pane.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w.Pane),0,Key.Escape)
+                {RoutedEvent=Keyboard.PreviewKeyDownEvent});
+            w.UpdateLayout();
+            Assert.True(!w.Side.IsVisible&&w.Screen.ActualHeight==w.Shell.ActualHeight,"Menu closes without resizing video");
             for(int i=0;i<12&&w.Seek.Maximum-w.Seek.Value>10;i++)
             {
                 double start=w.Seek.Value;

@@ -240,7 +240,11 @@ public partial class PlayerWindow : Window
     void Tick()
     {
         long now=Environment.TickCount64;
-        if(!holdingHud&&now>=hudUntil&&hudPopup?.IsOpen==true)ExpireHud();
+        if(!holdingHud&&now>=hudUntil)
+        {
+            if(SharedHud.Child!=null)HideHud();
+            else if(hudPopup?.IsOpen==true)ExpireHud();
+        }
         if(now>=noticeUntil)
         {
             Notice.Visibility=Visibility.Collapsed;
@@ -283,6 +287,7 @@ public partial class PlayerWindow : Window
         if(engine!=null){engine.Stop();retiring=engine.Worker;engine=null;}
         FlushPicture();currentPlan=null;titlePicture=null;state=null;
         DismissOverlays();
+        if(pane.StartsWith("share-"))HideSide();
         videoActive=false;
         FloatChrome(false);
         Host.Visibility=Visibility.Collapsed;
@@ -535,6 +540,7 @@ public partial class PlayerWindow : Window
     }
     void Mini()
     {
+        HideHud();
         if(full)Full();
         if(!mini)
         {

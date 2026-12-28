@@ -288,7 +288,7 @@
                         Tag="Round" Padding="0" Click="BackToTitle" VerticalAlignment="Center">
                     <p:PhIcon Kind="arrow-left" Size="22" Foreground="White"/>
                 </Button>
-                <Grid Grid.Column="1" Margin="16,0,14,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <Grid x:Name="SharedTitle" Grid.Column="1" Margin="16,0,14,0" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="FileTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                FontWeight="SemiBold" Foreground="White" FontSize="21"/>
@@ -297,6 +297,7 @@
                         <TextBlock x:Name="EpisodeTitle" VerticalAlignment="Center" Foreground="#F0ECF1" FontSize="17"/>
                     </StackPanel>
                 </Grid>
+                <Border x:Name="SharedHud" Grid.Column="1" Margin="8,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" x:Name="Actions"/>
             </Grid>
         </Grid>

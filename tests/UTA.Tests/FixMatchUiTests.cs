@@ -690,26 +690,42 @@ public static class FixMatchUiTests
             Assert.True(w.TimePair.Visibility==Visibility.Visible&&w.TopBar.Parent!=w.Shell,"Cinematic playback layout");
             if(!string.IsNullOrEmpty(output))
             {
-                var layers=w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>().ToArray();
-                var head=layers.Single(p=>p.Child==w.TopBar.Parent);
-                var foot=layers.Single(p=>p.Child==w.Transport.Parent);
-                var header=(FrameworkElement)head.Child;
-                var footer=(FrameworkElement)foot.Child;
-                // Exercise the real overlay visuals on an offline WPF background without capturing the desktop.
-                head.Child=new Border();foot.Child=new Border();
-                var scene=new Grid{Background=new ImageBrush(sceneArt!){Stretch=Stretch.UniformToFill}};
-                Grid.SetRowSpan(scene,4);
-                w.Shell.Children.Add(scene);
-                header.VerticalAlignment=VerticalAlignment.Top;
-                footer.VerticalAlignment=VerticalAlignment.Bottom;
-                scene.Children.Add(header);scene.Children.Add(footer);
+                // Render the real child HWND visuals over a synthetic backdrop, never the desktop.
+                void CinemaShot(string name)
+                {
+                    Pump(160);
+                    w.UpdateLayout();
+                    var canvas=new DrawingVisual();
+                    var area=new Rect(w.Shell.RenderSize);
+                    using(var dc=canvas.RenderOpen())
+                    {
+                        dc.DrawRectangle(new ImageBrush(sceneArt!){Stretch=Stretch.UniformToFill},null,area);
+                        foreach(var control in new[]{w.TopBar,w.Transport})
+                        {
+                            var strip=(FrameworkElement)PresentationSource.FromVisual(control).RootVisual;
+                            var offset=strip.PointToScreen(new Point())-w.Shell.PointToScreen(new Point());
+                            var dpi=VisualTreeHelper.GetDpi(w.Shell);
+                            var pos=new Point(offset.X/dpi.DpiScaleX,offset.Y/dpi.DpiScaleY);
+                            var bitmap=new RenderTargetBitmap((int)Math.Ceiling(strip.ActualWidth),
+                                (int)Math.Ceiling(strip.ActualHeight),96,96,PixelFormats.Pbgra32);
+                            bitmap.Render(strip);
+                            dc.DrawImage(bitmap,new Rect(pos,strip.RenderSize));
+                        }
+                    }
+                    var result=new RenderTargetBitmap((int)area.Width,(int)area.Height,96,96,PixelFormats.Pbgra32);
+                    result.Render(canvas);
+                    var png=new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(result));
+                    using var file=File.Create(Path.Combine(output,name+".png"));
+                    png.Save(file);
+                }
                 w.Elapsed.Text="09:25";w.Total.Text="24:00";
                 w.Seek.Maximum=1440;w.Seek.Value=565;
                 w.Notice.Visibility=Visibility.Collapsed;
-                ShotWindow(w,output,"cinema-header");
+                CinemaShot("cinema-header");
                 double originalWidth=w.Width;
                 w.Width=750;
-                header.Width=750;footer.Width=738;
+                Pump(130);
                 w.Elapsed.Text="1:15:56";w.Total.Text="2:35:08";
                 w.FileTitle.Text=new string('W',110);
                 w.UpdateLayout();
@@ -717,11 +733,9 @@ public static class FixMatchUiTests
                     <=w.Actions.TranslatePoint(new Point(),w.TopBar).X,"Episode stays clear of controls");
                 Assert.True(w.Buttons.TranslatePoint(new Point(w.Buttons.ActualWidth,0),w.Transport).X
                     <=w.TimePair.TranslatePoint(new Point(),w.Transport).X,"Transport stays clear of hour-long timestamps");
-                ShotWindow(w,output,"cinema-small");
+                CinemaShot("cinema-small");
                 w.Width=originalWidth;
-                scene.Children.Clear();
-                w.Shell.Children.Remove(scene);
-                head.Child=header;foot.Child=footer;
+                Pump(120);
             }
             w.FloatChrome(false);
             w.UpdateLayout();

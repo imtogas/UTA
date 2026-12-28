@@ -60,11 +60,14 @@ public partial class PlayerWindow
         HighlightActivePane();
     }
 
+
+
     void OpenHeaderMenu(Button anchor,string key)
     {
         Wake();
         CloseQuick();
         if(headerMenu!=null)headerMenu.IsOpen=false;
+        if(floating){Switch("share-"+key);return;}
         var menu=headerMenu=HeaderChoices(key);
         menu.PlacementTarget=anchor;
         menu.Placement=PlacementMode.Custom;
@@ -83,15 +86,30 @@ public partial class PlayerWindow
     {
         var menu=CreateGlassMenu(prefs.Arabic);
         menu.MaxWidth=Math.Clamp(Shell.ActualWidth*.55,300,510);
+        BuildChoices(key,menu);
+        return menu;
+    }
+
+    void BuildChoices(string key,ContextMenu? menu=null)
+    {
         void Item(string icon,string label,Action action,bool selected=false)
         {
+            if(menu==null)
+            {
+                Row((selected?"✓  ":"")+label,()=>{HideSide();action();},selected);
+                return;
+            }
             var item=new MenuItem{Header=new TextBlock{Text=label,TextTrimming=TextTrimming.CharacterEllipsis,
                 MaxWidth=menu.MaxWidth-80,ToolTip=label},Icon=new PhIcon{Kind=icon,Size=17},IsChecked=selected};
             System.Windows.Automation.AutomationProperties.SetName(item,label);
             item.Click+=(_,_)=>action();
             menu.Items.Add(item);
         }
-        void Divide()=>menu.Items.Add(new Separator());
+        void Divide()
+        {
+            if(menu!=null)menu.Items.Add(new Separator());
+            else SettingsTarget.Children.Add(new Border{Height=1,Margin=new(4,8,4,8),Background=Glass.Line});
+        }
         if(key is "tracks" or "audio")
         {
             bool subs=key=="tracks";
@@ -138,6 +156,5 @@ public partial class PlayerWindow
                 prefs.Arabic=!prefs.Arabic;Headers();if(pane!="")DrawPane();
             });
         }
-        return menu;
     }
 }

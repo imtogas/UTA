@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>UTA.Tests</RootNamespace>
     <OutputType>Exe</OutputType>
+    <ApplicationManifest>../../src/UTA/app.manifest</ApplicationManifest>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>

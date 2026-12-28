@@ -214,13 +214,13 @@ public static class WorkspacePreviewTests
             var surface=w.Host.Child!.Controls[0];
             var frame=surface.RectangleToScreen(surface.ClientRectangle);
             w.Section("player-settings tracks");Pump(85);
-            var layers=w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>().ToArray();
+            var layers=w.Shell.Children.OfType<GlassLayer>().ToArray();
             Assert.Equal(3,layers.Length);
             foreach(var layer in layers)
             {
                 // Never place visible test controls on the user's desktop.
                 layer.Child.Opacity=0;layer.Child.IsHitTestVisible=false;
-                layer.IsOpen=true;
+                layer.Show(true);
                 layer.Child.UpdateLayout();
                 Assert.True(layer.Child.RenderSize.Width>0 && layer.Child.RenderSize.Height>0,"Layer has content");
             }
@@ -230,9 +230,9 @@ public static class WorkspacePreviewTests
             w.Section("player-settings image");Pump(85);
             Assert.True(w.Screen.ActualWidth==before&&w.Screen.ActualHeight==w.Shell.ActualHeight,"Quality must not resize video");
             Assert.Equal(frame,surface.RectangleToScreen(surface.ClientRectangle),"MPV surface unchanged during menu navigation");
-            foreach(var layer in layers){layer.IsOpen=false;layer.Child.Opacity=1;layer.Child.IsHitTestVisible=true;}
+            foreach(var layer in layers){layer.Show(false);layer.Child.Opacity=1;layer.Child.IsHitTestVisible=true;}
             w.Section("player");w.FloatChrome(false);Pump(85);
-            Assert.True(!w.Shell.Children.OfType<System.Windows.Controls.Primitives.Popup>().Any(),"Overlay cleanup");
+            Assert.True(!w.Shell.Children.OfType<GlassLayer>().Any(),"Overlay cleanup");
             Assert.True(w.Shell.Children.IndexOf(w.Transport)<w.Shell.Children.IndexOf(hub),"Library above restored controls");
             Assert.True(w.TopBar.Parent==w.Shell&&w.Transport.Parent==w.Shell&&w.Screen.ActualWidth==before,"Controls restored");
         }
