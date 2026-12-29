@@ -27,9 +27,8 @@ public partial class VideoViewer : UserControl, IFullScreenStage
     ViewerPlayback? _playback;
     int _clipWidth, _clipHeight;
     bool _settingSeek, _muted;
-    readonly Reveal _bar, _top;
+    readonly Reveal _bar;
     /// <summary>The top strip's place in a window, beside the window's buttons (as the page has it).</summary>
-    readonly Thickness _topMargin;
     readonly Spring _opening;
     readonly TranslateTransform _frameMove = new();
     readonly ScaleTransform _frameScale = new();
@@ -59,7 +58,6 @@ public partial class VideoViewer : UserControl, IFullScreenStage
         Scrim.SizeChanged += PositionArrows;
         Frame.SizeChanged += PositionArrows;
         _bar = new Reveal(Bar);
-        _top = new Reveal(TopBar, rise: -10, shown: true);
         // The picture grows and shrinks as a picture of itself; the bar over it stays live (it fades in and out meanwhile).
         _opening = new Spring(ApplyOpening, 540, 45) { Tolerance = 0.002, Cached = FramePicture };
         _veilFade = new Spring(v => Veil.Opacity = v, 900, 60);
@@ -78,7 +76,6 @@ public partial class VideoViewer : UserControl, IFullScreenStage
         SetTip(PrevButton, Text.Get("viewer.previous"), "Previous");
         SetTip(NextButton, Text.Get("viewer.next"), "Next");
         SetTip(FullButton, Text.Get("viewer.fullScreen"), "Full");
-        _topMargin = TopBar.Margin;
     }
 
     public event Action<ClipItem>? ShareRequested, ShowRequested, DeleteRequested, EditRequested;
@@ -396,7 +393,7 @@ public partial class VideoViewer : UserControl, IFullScreenStage
             SetFull(full);
             return;
         }
-        Bar.Visibility = TopBar.Visibility = Visibility.Hidden; // out of the still: it would show twice, once at each size
+        Bar.Visibility = Visibility.Hidden; TopBar.Visibility = _full ? Visibility.Collapsed : Visibility.Hidden; // out of the still: it would show twice, once at each size
         _fullMotion.Run(this, full);
     }
 
@@ -450,34 +447,13 @@ public partial class VideoViewer : UserControl, IFullScreenStage
     {
         SetFull(full);
         // Under the motion's cover: the strips come back once the picture has its size (Done), never at the screen's top meanwhile.
-        Bar.Visibility = TopBar.Visibility = Visibility.Hidden;
+        Bar.Visibility = Visibility.Hidden; TopBar.Visibility = _full ? Visibility.Collapsed : Visibility.Hidden;
     }
 
     void IFullScreenStage.Done()
     {
         Bar.Visibility = Visibility.Visible;
-        TopBar.Visibility = _top.Shown ? Visibility.Visible : Visibility.Hidden;
-    }
-
-    /// <summary>
-    /// The top strip above the picture, or (full screen) floating over its top like the controls at its foot, and shown with
-    /// them: Share, Edit, the star and Delete never go away with full screen (owner, 2026-11-14).
-    /// </summary>
-    void PlaceTopBar(bool full)
-    {
-        Grid.SetRow(TopBar, full ? 1 : 0);
-        Panel.SetZIndex(TopBar, full ? 5 : 0);
-        TopBar.Margin = full ? new Thickness(16) : _topMargin;
-        TopBar.Padding = full ? new Thickness(6, 0, 6, 0) : new Thickness(0);
-        TopBar.MaxWidth = full ? Bar.MaxWidth : double.PositiveInfinity;
-        TopBar.VerticalAlignment = full ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-        TopBar.CornerRadius = full ? Bar.CornerRadius : default;
-        if (full)
-            TopBar.SetResourceReference(Border.BackgroundProperty, "FloatingBar");
-        else
-            TopBar.ClearValue(Border.BackgroundProperty);
-        OnVideo.SetArea(TopBar, full); // over the picture: Kairos's dark colours, as the bar at its foot
-        _top.Show(!full || _bar.Shown);
+        TopBar.Visibility = _full ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <param name="quiet">Only the player's own pieces: the window leaves full screen itself, straight into the editor's size.</param>
@@ -486,7 +462,7 @@ public partial class VideoViewer : UserControl, IFullScreenStage
         if (full == _full)
             return;
         _full = full;
-        PlaceTopBar(full);
+        TopBar.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
         // Pure black and every pixel of the screen for the picture; the window's own pieces go in the window (SetFullScreen).
         ApplyOpening(1);
         Frame.Margin = VideoArea.Margin = full ? new Thickness(0) : new Thickness(12, 0, 12, 12);
@@ -548,7 +524,7 @@ public partial class VideoViewer : UserControl, IFullScreenStage
             return;
         }
         _idle.Interval = StillAfter;
-        if (_menuOpen || Bar.IsMouseOver || SideNavigation.IsMouseOver || _full && TopBar.IsMouseOver || _playback?.Held == true)
+        if (_menuOpen || Bar.IsMouseOver || SideNavigation.IsMouseOver || _playback?.Held == true)
             return; // it asks again after that time
         _idle.Stop();
         ShowBar(false);
@@ -561,7 +537,6 @@ public partial class VideoViewer : UserControl, IFullScreenStage
         if (_menuOpen)
             show = true;
         _bar.Show(show);
-        _top.Show(show || !_full); // above the picture it stays; over it (full screen) it comes and goes with the controls
         if (show && _positionBehind)
             ShowPosition();
         if (!show)
@@ -721,7 +696,7 @@ public partial class VideoViewer : UserControl, IFullScreenStage
     }
 
     /// <summary>The top strip (Share, Edit, the star, Delete) can be seen and clicked where it belongs now: above the picture, or over it in full screen.</summary>
-    internal bool TopBarShown => TopBar.Visibility == Visibility.Visible && TopBar.IsHitTestVisible && Grid.GetRow(TopBar) == (_full ? 1 : 0);
+    internal bool TopBarShown => TopBar.Visibility == Visibility.Visible && TopBar.IsHitTestVisible && Grid.GetRow(TopBar) == 0;
 
     /// <summary>It grew out of a card's picture, or goes back into it now (the measuring harness: the motion is the card's).</summary>
     internal bool WithCard => _fromCard != null;

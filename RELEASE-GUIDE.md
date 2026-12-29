@@ -1,12 +1,12 @@
-# UTA 2.1.7 for Windows 11 x64
+# UTA 2.1.8 for Windows 11 x64
 
 ## Install or upgrade
 
-Download UTA-2.1.7-Setup.exe and verify its SHA-256 against SHA256SUMS.txt. This build is unsigned. If Setup requests the Microsoft Visual C++ x64 runtime, install it from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) and run Setup again.
+Download UTA-2.1.8-Setup.exe and verify its SHA-256 against SHA256SUMS.txt. This build is unsigned. If Setup requests the Microsoft Visual C++ x64 runtime, install it from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) and run Setup again.
 
 Upgrading from the private channel requires one manual installation. Save your replay, finish recording, and exit UTA and Capture from the system tray. Back up your profile and projects. Choose the existing installation folder. The installed profile remains in %LOCALAPPDATA%\UTA Release.
 
-For portable use, extract the entire UTA-2.1.7-Portable.zip to a writable folder. Launch UTA.exe. Keep the UserData folder when upgrading manually.
+For portable use, extract the entire UTA-2.1.8-Portable.zip to a writable folder. Launch UTA.exe. Keep the UserData folder when upgrading manually.
 
 ## Start using UTA
 
@@ -16,7 +16,7 @@ For portable use, extract the entire UTA-2.1.7-Portable.zip to a writable folder
 
 ## Updates
 
-In the installed app, open Settings → General → UTA updates. Daily checks use public GitHub releases without an account. You can disable automatic checks and still use Check now. Review the release notes and approve the update when ready. Exit Capture before updating. Portable installations use manual updates.
+In the installed app, open Settings → General → UTA updates. Daily checks use public GitHub releases without an account. You can disable automatic checks and still use Check now. Review the release notes and approve the update when ready. For 2.1.7 and earlier, exit Capture manually. From 2.1.8 onward, installation closes Capture and restarts UTA automatically. Save your replay first if you want to keep it. Portable installations use manual updates.
 
 Old private access tokens are no longer used. You can remove the local copy in General and revoke unused tokens in your GitHub account.
 

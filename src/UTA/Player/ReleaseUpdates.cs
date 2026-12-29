@@ -153,12 +153,23 @@ namespace UTA.Player
             if(!Mutex.TryOpenExisting(AppInfo.EngineMutex,out var lease))return false;
             lease.Dispose();return true;
         }
+        internal static async Task<bool> StopForUpdate(Func<bool> running,Func<Task<string?>> exit,CancellationToken stop,int polls=300)
+        {
+            if(!running())return true;
+            // The normal exit command lets the engine finish pending saves. Never kill it.
+            if(await exit() is not {Length:>0})return !running();
+            for(int i=0;i<polls&&running();i++)await Task.Delay(200,stop);
+            return !running();
+        }
+
+        internal static ProcessStartInfo SetupCommand(string file)=>new(file){
+            UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(file)!,
+            ArgumentList={"/SILENT","/NORESTART","/UTAUpdate=1","/DIR="+Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)}
+        };
+
         internal async Task InstallRelease()
         {
             if(!CanUpdate||updating||ending||Offer is not {} offer)return;
-            string blocked=L("احفظ الإعادة واخرج من محرك التصوير وأوقف المشاهدة ثم أعد المحاولة.","Save replay, exit Capture and stop playback before updating.");
-            if(CaptureRunning()||LibrarySuspended){WorkspaceDialog.Show(this,blocked,prefs.Arabic,false);return;}
-            if(!WorkspaceDialog.Show(this,L("تحميل التحديث وإغلاق UTA لفتح المثبّت؟","Download the update and close UTA to open Setup?"),prefs.Arabic))return;
             updating=true;
             string? file=null;
             bool started=false;
@@ -171,14 +182,22 @@ namespace UTA.Player
                 file=Path.Combine(UpdateFolder,$"UTA-{offer.Version}-{Guid.NewGuid():N}.exe");
                 await using(var stream=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None,81920,true))
                     await ReleaseFeed.Download(offer,stream,timeout.Token,progress);
-                if(ending||LibrarySuspended||CaptureRunning()||changingTray||dismissing)
-                {ReleaseStatus=blocked;return;}
-                if(!IsActive&&!WorkspaceDialog.Show(this,L("اكتمل التحقق. هل تريد إغلاق UTA وفتح المثبّت؟","Verified. Close UTA and open Setup?"),prefs.Arabic))
-                {ReleaseStatus=offer.Version.ToString();return;}
-                if(ending||LibrarySuspended||CaptureRunning()){ReleaseStatus=blocked;return;}
+                if(ending||SystemShutdown)return;
                 var info=FileVersionInfo.GetVersionInfo(file);
                 if(info.ProductVersion?.Trim()!=offer.Version.ToString()||info.ProductName?.Trim()!="UTA")throw new InvalidDataException();
-                using var installer=Process.Start(new ProcessStartInfo(file){UseShellExecute=false,WorkingDirectory=UpdateFolder});
+                // Keep the verified payload read-locked across the asynchronous engine shutdown.
+                using var payload=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read);
+                var hash=await System.Security.Cryptography.SHA256.HashDataAsync(payload,updateStop.Token);
+                if(!Convert.ToHexString(hash).Equals(offer.Digest,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+                if(ending||SystemShutdown||changingTray||dismissing||exitingCapture)
+                {ReleaseStatus=L("أعد المحاولة بعد إغلاق النافذة الحالية.","Please retry after the current transition.");return;}
+                if(!await StopForUpdate(CaptureRunning,()=>UTA.App.PipeClient.SendAsync("exit",3000),updateStop.Token))
+                {
+                    ReleaseStatus=L("لم يكتمل إغلاق التصوير. لم يبدأ التثبيت، حاول لاحقًا.","Capture has not finished closing. Setup did not start. Try again later.");
+                    return;
+                }
+                if(ending||SystemShutdown)return;
+                using var installer=Process.Start(SetupCommand(file));
                 if(installer==null)throw new IOException();
                 started=true;
                 CloseWorkspaceOnly();
@@ -211,8 +230,8 @@ namespace UTA.Library
             var tools=new WrapPanel();
 #if UTA_RELEASE
             Toggle(L("فحص التحديثات تلقائيًا","Automatically check for updates"),Owner.UpdatesEnabled,b=>Owner.UpdatesEnabled=b,panel);
-            panel.Children.Add(T(L("يفحص UTA الإصدارات العامة دون حساب. أنت تختار متى يبدأ التثبيت.",
-                "Checks public releases without signing in. You choose when to install."),14,muted));
+            panel.Children.Add(T(L("عند التثبيت يُغلق التصوير ويُعاد تشغيل UTA تلقائيًا. ستفقد الإعادة غير المحفوظة.",
+                "Installing closes Capture and restarts UTA automatically. Unsaved replay will be lost."),14,muted));
             var check=Btn(L("فحص الآن","Check now"),()=>_=Owner.CheckRelease(true));
             if(Owner.HasLegacyKey)tools.Children.Add(Btn(L("حذف الرمز القديم من الجهاز","Remove old token from this PC"),()=>{
                 try{Owner.ForgetLegacyKey();Render();}catch(Exception ex){Notify(ex.Message,true);}

@@ -5,7 +5,7 @@
   #error "Define OutDir with the release output directory"
 #endif
 #ifndef UtaVersion
-  #define UtaVersion "2.1.7"
+  #define UtaVersion "2.1.8"
 #endif
 
 [Setup]
@@ -48,10 +48,18 @@ Source: "{#UtaRuntime}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{group}\UTA"; Filename: "{app}\UTA.exe"; WorkingDir: "{app}"; Check: NormalSetup
 Name: "{userdesktop}\UTA {#UtaVersion}"; Filename: "{app}\UTA.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Check: FreeDesktopName
 
+[Run]
+Filename: "{app}\UTA.exe"; WorkingDir: "{app}"; Flags: nowait; Check: RestartAfterUpdate
+
 [Code]
 function NormalSetup: Boolean;
 begin
   Result := ExpandConstant('{param:UTASmoke|0}') <> '1';
+end;
+
+function RestartAfterUpdate: Boolean;
+begin
+  Result := NormalSetup and (ExpandConstant('{param:UTAUpdate|0}') = '1');
 end;
 
 function InstallIdentity(Param: String): String;

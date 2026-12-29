@@ -6,6 +6,21 @@ namespace UTA.Tests;
 public static class ReleaseFeedTests
 {
     [Test]
+    public static void Update_exits_capture_once_and_never_forces_a_busy_engine()
+    {
+        int requests=0;
+        bool live=false;
+        Task<string?> Exit(){requests++;live=false;return Task.FromResult<string?>("ok");}
+        bool Stop()=>PlayerWindow.StopForUpdate(()=>live,Exit,default,0).GetAwaiter().GetResult();
+        Assert.True(Stop()&&requests==0,"No engine");
+        live=true;
+        Assert.True(Stop()&&requests==1&&!live,"Replay closes normally");
+        Assert.True(!PlayerWindow.StopForUpdate(()=>true,()=>Task.FromResult<string?>("ok"),default,0).Result,"Pending save blocks setup");
+        var args=PlayerWindow.SetupCommand("setup.exe").ArgumentList;
+        Assert.True(args.Contains("/SILENT")&&args.Contains("/UTAUpdate=1")&&args.Contains("/NORESTART"),"Only UTA restarts");
+    }
+
+    [Test]
     public static void Only_official_public_repository_is_accepted()
     {
         static bool Accepted(long id,string name,bool hidden)=>ReleaseFeed.IsPublicSource(

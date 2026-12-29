@@ -118,15 +118,15 @@ public static class ViewerFullBarTests
         Assert.Equal(Visibility.Visible, viewer.PreviousEdge.Visibility);
         viewer.SidePrevious.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(first.TitleText, viewer.Heading.Text);
-        Assert.True(viewer.TopBarShown, "still in full screen");
+        Assert.True(viewer.IsFull && !viewer.TopBarShown, "no header after switching clips");
     }));
 
     [Test]
-    public static void In_full_screen_the_top_bar_comes_and_goes_with_the_controls() => TestKit.OnSta(() => Instant(() =>
+    public static void Full_screen_never_shows_the_header() => TestKit.OnSta(() => Instant(() =>
     {
         var viewer = Opened();
         Full(viewer, true);
-        Assert.True(viewer.TopBarShown, "shown over the picture with the controls");
+        Assert.True(!viewer.TopBarShown && viewer.TopBar.Visibility == Visibility.Collapsed, "no header with controls visible");
         Pump(TimeSpan.FromSeconds(3.2)); // the mouse still: the controls go
         Assert.True(!viewer.TopBarShown, "gone with the controls");
     }));
@@ -138,7 +138,7 @@ public static class ViewerFullBarTests
         ((IFullScreenStage)viewer).Jump(true);
         Assert.True(viewer.TopBar.Visibility != Visibility.Visible, "not at the top of the screen while the picture still grows (review 2026-11-14)");
         ((IFullScreenStage)viewer).Done();
-        Assert.True(viewer.TopBarShown, "there once it has grown");
+        Assert.True(!viewer.TopBarShown, "still hidden when transition completes");
     }));
 
     [Test]
