@@ -281,6 +281,8 @@ public static class DesignSystemTests
             window.Show();
             window.UpdateLayout();
             var bar = (FrameworkElement)window.FindName("SideBar");
+            var home = (FrameworkElement)window.FindName("HomeLabel");
+            Assert.Equal(Visibility.Collapsed, home.Visibility, "Home keeps only its icon on a compact rail");
             var nav = (System.Windows.Controls.Panel)window.FindName("Nav");
             var scroll = (DependencyObject?)nav;
             while (scroll != null && scroll is not System.Windows.Controls.ScrollViewer)
@@ -288,6 +290,9 @@ public static class DesignSystemTests
             bool scrolls = scroll is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 0 };
             double lowest = nav.Children.OfType<System.Windows.Controls.RadioButton>().Max(b => b.TransformToAncestor(bar).TransformBounds(new Rect(b.RenderSize)).Bottom);
             Assert.True(scrolls || lowest <= bar.ActualHeight + 0.5, $"the last entry ends at {lowest:F0} of {bar.ActualHeight:F0} and the side bar does not scroll");
+            window.Width = 1100;
+            window.UpdateLayout();
+            Assert.Equal(Visibility.Visible, home.Visibility, "Home caption returns on a wide rail");
             window.Close();
         }));
 

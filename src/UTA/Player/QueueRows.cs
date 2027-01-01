@@ -62,6 +62,7 @@ public partial class PlayerWindow
                 Foreground=Brush("#FF5474"),Background=Brush("#4A3B49"),BorderThickness=new(0),IsHitTestVisible=false};
             if(playing)
             {
+                bar.ValueChanged+=SmoothProgress;
                 bar.SetBinding(ProgressBar.MaximumProperty,new System.Windows.Data.Binding("Maximum"){Source=Seek,Mode=System.Windows.Data.BindingMode.OneWay});
                 bar.SetBinding(ProgressBar.ValueProperty,new System.Windows.Data.Binding("Value"){Source=Seek,Mode=System.Windows.Data.BindingMode.OneWay});
                 row.Loaded+=(_,_)=>{if(row.IsVisible)row.BringIntoView();};

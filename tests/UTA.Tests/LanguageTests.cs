@@ -120,7 +120,7 @@ public static class LanguageTests
             Assert.Equal("2 captures d’écran", Text.Count("count.shots", 2), "two: plural");
             Assert.Equal("21 captures d’écran", Text.Count("count.shots", 21), "21: plural");
             Assert.Equal("État", Text.Get("nav.status"), "accented text");
-            Assert.Equal("Mettre à jour vers Kairos 1.2.0", Text.Format("tray.update", "1.2.0"), "formatted tray text");
+            Assert.Equal($"Mettre à jour vers {AppInfo.Name} 1.2.0", Text.Format("tray.update", "1.2.0"), "formatted tray text");
             Assert.True(!Text.IsRightToLeft, "French is written left to right");
             Assert.Equal("1 Mo", UTA.Ui.SettingsViewModel.FormatSize(1L << 20), "library sizes in French");
             Assert.Equal("1 Ko", UTA.Ui.SettingsViewModel.FormatSize(1024), "small library files");

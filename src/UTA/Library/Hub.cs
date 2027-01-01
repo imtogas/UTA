@@ -54,7 +54,8 @@ internal sealed partial class Hub:UserControl
         Content=new Border{Background=Ui.Glass.Backdrop,Child=layers};
         toastTimer.Tick+=(_,_)=>DismissToast();
         var chrome=Chrome();DockPanel.SetDock(chrome,Dock.Top);layout.Children.Add(chrome);
-        var nav=new ScrollViewer{Content=rail,Background=Brushes.Transparent,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var railLayout=new Grid{Children={railGlass,rail}};
+        var nav=new ScrollViewer{Content=railLayout,Background=Brushes.Transparent,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         navigationGlass=Ui.Glass.Panel(nav,new(0),19);
         navigationGlass.Margin=new(7,6,4,8);
         DockPanel.SetDock(navigationGlass,Dock.Left);layout.Children.Add(navigationGlass);
@@ -373,7 +374,7 @@ internal sealed partial class Hub:UserControl
             var caption=T(meta,13,muted);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;caption.ToolTip=meta;caption.Margin=new(3,2,3,5);p.Children.Add(caption);
             var last=a.MaxBy(x=>View(x)?.Last)??a[0];
             var v=View(last);
-            if(v?.Seconds>0 || done>0)p.Children.Add(WatchLine(v?.Duration>0?v.Seconds/v.Duration:(double)done/total));
+            if(v?.Seconds>0 || done>0)p.Children.Add(WatchLine("poster",last.Path,v?.Duration>0?v.Seconds/v.Duration:(double)done/total));
             var btn=Btn(p,()=>OpenPoster(b,a[0].Show));btn.Padding=new(7);btn.Background=Brushes.Transparent;var reason=Description(w.Issue);
             if(reason!=""&&w.Poster=="")p.Children.Add(T(L("راجع بيانات العمل","Review title details"),11,muted));
             btn.ToolTip=reason==""?title:title+"\n"+reason;

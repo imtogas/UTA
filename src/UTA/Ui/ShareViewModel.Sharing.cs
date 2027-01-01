@@ -264,20 +264,24 @@ public sealed partial class ShareViewModel
         RaiseAll();
     }
 
-    Task<ShareResult> ConvertAsync(string target, SharePlan plan, long maxBytes, Action<double> progress, CancellationToken ct)
+    Task<ShareResult> ConvertAsync(string target, SharePlan plan, long maxBytes, Action<double> progress, CancellationToken ct, bool preferCopy = false)
     {
         var done = new TaskCompletionSource<ShareResult>();
+        plan = plan with { Audio = SelectedAudio };
+        // Replacing a prepared file must never turn a previously private clipboard/drag path into an unfiltered one.
+        if (plan.Audio != null)
+            target = System.IO.Path.ChangeExtension(target, plan.Audio.Mic == null ? "game.mp4" : "game-mic.mp4");
         string source = _clip;
         var info = _info;
         // A clip that already fits goes as it is (cut, never converted), when its cut starts on a key frame (q16).
-        bool asIs = info != null && SharePlanner.CopiesAsItIs(plan, info, maxBytes);
+        bool asIs = info != null && (preferCopy || SharePlanner.CopiesAsItIs(plan, info, maxBytes));
         _host.Run(() =>
         {
             try
             {
                 var report = new InlineProgress(p => _host.Post(() => progress(p)));
-                var result = asIs && _host.StartsOnKeyFrame(source, plan.Start, info!.Fps)
-                    ? _host.Cut(source, target, plan.Start, plan.Start + plan.Duration, report, ct) : null;
+                var result = asIs && (preferCopy && plan.Start == 0 || _host.StartsOnKeyFrame(source, plan.Start, info!.Fps))
+                    ? _host.Cut(source, target, plan.Start, plan.Start + plan.Duration, report, ct, plan.Audio) : null;
                 if (result == null || result.Bytes > maxBytes) // a busy part can come out over the size: converted after all
                     result = _host.Transcode(source, target, plan, maxBytes, report, ct);
                 _host.Post(() => done.TrySetResult(result));
@@ -435,7 +439,7 @@ public sealed partial class ShareViewModel
     void RememberLink(double start, double end, string url)
     {
         _link = new SharedLink(ShareLinks.KeyOf(_clip), start, end, url, DateTime.UtcNow + ShareLinks.GuestLife);
-        _host.SaveLinks(ShareLinks.Add(_host.ReadLinks(), _link));
+        if (SelectedAudio == null) _host.SaveLinks(ShareLinks.Add(_host.ReadLinks(), _link));
         Raise(nameof(LinkLine));
     }
 

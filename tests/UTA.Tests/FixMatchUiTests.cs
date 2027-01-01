@@ -691,7 +691,7 @@ public static class FixMatchUiTests
             if(!string.IsNullOrEmpty(output))
             {
                 // Render the real child HWND visuals over a synthetic backdrop, never the desktop.
-                void CinemaShot(string name)
+                void CinemaShot(string name,bool? pausedArabic=null)
                 {
                     Pump(160);
                     w.UpdateLayout();
@@ -711,6 +711,14 @@ public static class FixMatchUiTests
                             bitmap.Render(strip);
                             dc.DrawImage(bitmap,new Rect(pos,strip.RenderSize));
                         }
+                        if(pausedArabic is bool rtl)
+                        {
+                            var card=new PlayerWindow.PauseCard();
+                            card.Display(rtl?"سماء الليل":"Night Sky",rtl?"الحلقة 2":"Episode 2",rtl?9308:1440,rtl?4556:565,rtl);
+                            var size=new Size(Math.Clamp(area.Width*.42,392,560),124);
+                            card.Measure(size);card.Arrange(new Rect(size));card.UpdateLayout();
+                            dc.DrawRectangle(new VisualBrush(card),null,new Rect(new Point(rtl?area.Width-size.Width-24:24,72),size));
+                        }
                     }
                     var result=new RenderTargetBitmap((int)area.Width,(int)area.Height,96,96,PixelFormats.Pbgra32);
                     result.Render(canvas);
@@ -723,10 +731,14 @@ public static class FixMatchUiTests
                 w.Seek.Maximum=1440;w.Seek.Value=565;
                 w.Notice.Visibility=Visibility.Collapsed;
                 CinemaShot("cinema-header");
+                w.SharedTitle.Opacity=0;
+                CinemaShot("paused-en",false);
+                w.SharedTitle.Opacity=1;
                 double originalWidth=w.Width;
                 w.Width=750;
                 Pump(130);
                 w.Elapsed.Text="1:15:56";w.Total.Text="2:35:08";
+                w.Seek.Maximum=9308;w.Seek.Value=4556;
                 w.FileTitle.Text=new string('W',110);
                 w.UpdateLayout();
                 Assert.True(w.EpisodeCaption.TranslatePoint(new Point(w.EpisodeCaption.ActualWidth,0),w.TopBar).X
@@ -734,6 +746,9 @@ public static class FixMatchUiTests
                 Assert.True(w.Buttons.TranslatePoint(new Point(w.Buttons.ActualWidth,0),w.Transport).X
                     <=w.TimePair.TranslatePoint(new Point(),w.Transport).X,"Transport stays clear of hour-long timestamps");
                 CinemaShot("cinema-small");
+                w.SharedTitle.Opacity=0;
+                CinemaShot("paused-ar",true);
+                w.SharedTitle.Opacity=1;
                 w.Width=originalWidth;
                 Pump(120);
             }

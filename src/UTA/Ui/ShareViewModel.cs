@@ -25,7 +25,7 @@ public interface IShareHost
     bool CopyPicture(string path);
     ShareResult Transcode(string source, string target, SharePlan plan, long maxBytes, IProgress<double> progress, CancellationToken ct);
     /// <summary>Copies <paramref name="start"/>..<paramref name="end"/> of the clip as it is (no conversion; from the key frame at or before the start).</summary>
-    ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct);
+    ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct, ShareAudio? audio = null);
     /// <summary>False when another app held the clipboard throughout: nothing was copied, so no "Copied" is shown.</summary>
     bool CopyToClipboard(string? file, string? text);
     /// <summary>Opens a web page in the normal browser.</summary>
@@ -54,7 +54,7 @@ public interface IShareHost
     /// <paramref name="position"/> gets the time shown and <paramref name="ended"/> runs once at the end (null) or on a
     /// failure (the reason). A newer call or <see cref="StopPlaying"/> stops it without calling <paramref name="ended"/>.
     /// </summary>
-    BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended);
+    BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended, ShareAudio? audio = null);
     void StopPlaying();
     /// <summary>Loudness of the preview playback only (0..1), now and for the next playbacks.</summary>
     void SetPlaybackVolume(double volume);
@@ -240,6 +240,8 @@ public sealed partial class ShareViewModel : INotifyPropertyChanged
         ClosePhone(); // opened on another clip with the phone's card up: that clip's code and server go
         var prefs = _prefs();
         _clip = clipPath;
+        AudioOptions = [];
+        _audioOption = null;
         Thumbnail = thumbnail;
         _platform = null;
         _clipCopied = false;
@@ -346,6 +348,7 @@ public sealed partial class ShareViewModel : INotifyPropertyChanged
     void FinishOpen(MediaInfo info)
     {
         _info = info;
+        SetupAudioOptions(info);
         _phase = Phase.Choosing;
         (_trimStart, _trimEnd) = SharePlanner.DefaultTrim(_info.Duration, MaxSeconds);
         _trimMoved = false;

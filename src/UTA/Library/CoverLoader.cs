@@ -9,7 +9,39 @@ namespace UTA.Library;
 internal sealed partial class Hub
 {
     readonly SemaphoreSlim decoding=new(2,2);
-    readonly Dictionary<(string,int,long),BitmapSource> images=[];
+    readonly ArtworkCache images=new();
+
+    // Dispatcher-owned. Two visible shelves can request the same poster before decoding finishes.
+    internal sealed class ArtworkCache
+    {
+        readonly Dictionary<(string Path,int Width,long Stamp),(Task<BitmapSource?> Decode,long Used)> entries=[];
+        long clock;
+        internal void Clear()=>entries.Clear();
+        internal Task<BitmapSource?> Load(string path,int width,long stamp,CancellationToken token)
+        {
+            var key=(path,width,stamp);
+            if(entries.TryGetValue(key,out var hit))
+            {
+                entries[key]=(hit.Decode,++clock);
+                return hit.Decode;
+            }
+            if(entries.Count>=40)entries.Remove(entries.MinBy(pair=>pair.Value.Used).Key);
+            var task=Task.Run(()=>DecodeArt(path,width),token);
+            entries[key]=(task,++clock);
+            return Complete();
+
+            async Task<BitmapSource?> Complete()
+            {
+                try{return await task;}
+                finally
+                {
+                    if((!task.IsCompletedSuccessfully||task.Result==null) &&
+                        entries.TryGetValue(key,out var current)&&current.Decode==task)
+                        entries.Remove(key);
+                }
+            }
+        }
+    }
 
     static BitmapSource? DecodeArt(string path,int width)
     {
@@ -175,15 +207,9 @@ internal sealed partial class Hub
                         var stamp=await Task.Run(()=>File.Exists(file)?File.GetLastWriteTimeUtc(file).Ticks:0,lifetime.Token);
                         if(Stale())return;
                         if(stamp==0)continue;
-                        var key=(file,width,stamp);
-                        if(!images.TryGetValue(key,out var image))
-                        {
-                            image=await Task.Run(()=>DecodeArt(file,width),lifetime.Token);
-                            if(Stale())return;
-                            if(image==null)continue;
-                            if(images.Count>=40)images.Remove(images.Keys.First());
-                            images[key]=image;
-                        }
+                        var image=await images.Load(file,width,stamp,lifetime.Token);
+                        if(Stale())return;
+                        if(image==null)continue;
                         var art=new ImageBrush(image){Stretch=Stretch.UniformToFill,
                             RelativeTransform=arabic()?new ScaleTransform(-1,1,.5,.5):Transform.Identity};
                         ShowArt(tile,art);

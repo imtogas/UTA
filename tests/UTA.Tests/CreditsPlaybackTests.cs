@@ -15,6 +15,15 @@ public static class CreditsPlaybackTests
     [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr hwnd,System.Drawing.Point point,uint flags);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [Test]
+    public static void Pause_clock_never_reports_negative_or_unknown_time()
+    {
+        Assert.Equal("1:04:02",PlayerWindow.RemainingTime(3902,60));
+        Assert.Equal("00:01",PlayerWindow.RemainingTime(42,41.9));
+        Assert.Equal("00:00",PlayerWindow.RemainingTime(20,31));
+        Assert.Equal("",PlayerWindow.RemainingTime(0,20));
+    }
+
+    [Test]
     public static void Countdown_resizes_the_live_surface_and_cancel_restores_it()=>TestKit.OnSta(()=>{
         var sample=Environment.GetEnvironmentVariable("UTA_EPISODE_SAMPLE");
         if(string.IsNullOrWhiteSpace(sample)||Environment.GetEnvironmentVariable("UTA_TEST_MPV")!="1")
@@ -89,6 +98,17 @@ public static class CreditsPlaybackTests
             WakePlayer();
             w.UpdateLayout();
             CheckLayer(w.TopBar);CheckLayer(w.Seek);
+            void ClickPlay()=>((Button)w.Buttons.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ClickPlay();
+            Wait(()=>w.SharedTitle.Opacity==0,"Paused information replaces the title");
+            var pause=w.Shell.Children.OfType<GlassLayer>().Single(x=>x.Child is PlayerWindow.PauseCard).Child;
+            pause.UpdateLayout();
+            CheckLayer(pause);
+            var pauseHandle=((HwndSource)PresentationSource.FromVisual(pause)).Handle;
+            Assert.True((GetWindowLongW(pauseHandle,-20)&0x20)!=0,"Mouse input passes through the pause card");
+            ClickPlay();
+            Wait(()=>w.SharedTitle.Opacity==1&&!IsWindowVisible(pauseHandle),"Resuming restores the title");
+            WakePlayer();
             var card=PlayerWindow.SeekCard(out var picture,out var clock,out _);
             picture.Visibility=Visibility.Visible;
             clock.Text="00:12";

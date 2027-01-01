@@ -182,7 +182,7 @@ internal sealed partial class Hub
                     more.Children.Add(T(string.Join("   ·   ",new[]{f.Quality,f.Codec,f.BitDepth>0?f.BitDepth+" bit":"",f.Hdr,f.Audio,f.Embedded}.Where(s=>!string.IsNullOrWhiteSpace(s))),13,muted));
                 }
                 if(doneItem)text.Children.Add(T(L("✓  تمت المشاهدة","✓  Watched"),13,mint,true));
-                else if(v?.Seconds>0&&v.Duration>0)text.Children.Add(WatchLine(v.Seconds/v.Duration));
+                else if(v?.Seconds>0&&v.Duration>0)text.Children.Add(WatchLine("episode",progress.Path,v.Seconds/v.Duration));
                 box.Children.Add(more);
                 body.Children.Add(MediaRow(box));
             }

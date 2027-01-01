@@ -290,6 +290,17 @@
                                 </Border>
                             </l:AspectBox>
 
+                            <Border Background="{DynamicResource FieldFill}" Padding="12,6" CornerRadius="12" Margin="0,10,0,0"
+                                    Visibility="{Binding HasAudioOptions, Converter={StaticResource Vis}}">
+                                <DockPanel LastChildFill="True">
+                                    <l:PhIcon Kind="speaker-high" Size="17" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{l:T share.audioLabel}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,14,0"/>
+                                    <ComboBox ItemsSource="{Binding AudioOptions}" DisplayMemberPath="Label" IsEnabled="{Binding CanChooseAudio}"
+                                              SelectedItem="{Binding SelectedAudioOption, Mode=TwoWay}" AutomationProperties.Name="{l:T share.audioLabel}"
+                                              ToolTip="{l:T share.audioHint}" MinHeight="32" />
+                                </DockPanel>
+                            </Border>
+
                             <!-- Trim, left to right like the picture whatever the language, and one short line under it -->
                             <l:TrimBar Margin="0,10,0,0" IsEnabled="{Binding CanEdit}" Visibility="{Binding HasVideo, Converter={StaticResource Vis}}"
                                        Duration="{Binding ClipSeconds}" Start="{Binding TrimStart}" End="{Binding TrimEnd}" MoveStart="{Binding TrimMoveStart}"

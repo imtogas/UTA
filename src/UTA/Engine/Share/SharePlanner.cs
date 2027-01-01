@@ -22,7 +22,7 @@ public sealed record ShareSpec(SharePlatform Platform, long MaxBytes, double Max
 /// <param name="AudioBitrate">The sound re-encoded at this bitrate to fit a size; 0: copied as it is.</param>
 /// <param name="Background">Vertical with the whole picture, over a blurred mirror of itself (no crop).</param>
 public sealed record SharePlan(double Start, double Duration, int Width, int Height, CropRect? Crop, double Fps, long VideoBitrate,
-    long AudioBitrate = 0, bool Background = false);
+    long AudioBitrate = 0, bool Background = false, ShareAudio? Audio = null);
 
 /// <summary>One stop on the quality slider: the picture's short side in pixels; Original = the clip's own size.</summary>
 public sealed record SizeStep(int ShortSide, bool Original);

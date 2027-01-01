@@ -604,9 +604,12 @@ public partial class MainWindow : Window
         // shortcut: seen again when the window is used, shown or changed; one left uncovered when the game closes, but not
         // used, waits for that (a click), when a later look should come from the game watcher's own change.
         if (!_gaveWay)
+        {
             _vm.WindowShown = IsVisible && WindowState != WindowState.Minimized
                 && !PictureLayer.IsVisible && !VideoLayer.IsVisible && !EditorLayer.IsVisible
                 && (IsActive || !global::UTA.App.GameWatcher.GameCovers(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+            _vm.SetWindowHidden(!IsVisible || WindowState == WindowState.Minimized);
+        }
     }
 
     bool _gaveWay;
@@ -765,6 +768,7 @@ public partial class MainWindow : Window
         SideColumn.Width = new GridLength(compact ? 80 : 220); // 80: a 36 px round item with 12 + 10 px around it
         SetCompactSideBar(SideBar, compact);
         Wordmark.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        HomeLabel.Visibility = Wordmark.Visibility;
         Brand.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         Brand.Margin = compact ? new Thickness(0, 16, 0, 10) : new Thickness(20, 16, 0, 10);
         foreach (var child in Nav.Children)

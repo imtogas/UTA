@@ -59,8 +59,10 @@ public static class ShareViewModelTests
             return OnTranscode?.Invoke(plan) ?? new ShareResult(target, 18_200_000, "h264_nvenc");
         }
 
-        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct)
+        public ShareAudio? CutAudio;
+        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct, ShareAudio? audio = null)
         {
+            CutAudio = audio;
             Cuts.Add((source, target, start, end));
             progress.Report(0.5);
             return new ShareResult(target, 33_000_000, "copy");
@@ -99,7 +101,7 @@ public static class ShareViewModelTests
         public Action<double>? Position;
         public Action<string?>? Ended;
         public System.Windows.Media.Imaging.BitmapSource? Play(string clip, double from, double to, int width, int height,
-            Action<double> position, Action<string?> ended)
+            Action<double> position, Action<string?> ended, ShareAudio? audio = null)
         {
             Plays.Add((from, to));
             Position = position;
@@ -167,6 +169,41 @@ public static class ShareViewModelTests
         vm.CopySizeAsked -= Ask;
         Assert.Equal(1, asked, "Copy asks the size");
         vm.CopyAtCommand.Execute(mb ?? vm.CopyMb);
+    }
+
+    [Test]
+    public static void Private_audio_never_copies_or_drags_the_original_or_an_old_mix()
+    {
+        MediaInfo info = new(30, 1280, 720, 30, "h264", "aac", 192000, 4, 5000000,
+            ["Mix", "Discord", "Game (Elgato", "Microphone"]);
+        var (vm, host) = Open(info: info);
+        Assert.Equal(3, vm.AudioOptions.Count);
+        Assert.Equal(Clip, vm.DragFile);
+        vm.SelectedAudioOption = vm.AudioOptions[1];
+        Assert.True(vm.DragFile == null, "Do not drag the original");
+        Copy(vm, 0);
+        Assert.Equal(new ShareAudio(2), host.CutAudio);
+        Assert.True(host.Clipboard?.File != Clip && vm.DragFile != null && vm.DragFile == host.Clipboard?.File, "Filtered copy only");
+        string? gameOnlyPath = vm.DragFile;
+        vm.SelectedAudioOption = vm.AudioOptions[2];
+        Assert.True(vm.DragFile == null, "Discard prepared audio");
+        vm.SendToPhoneCommand.Execute(null);
+        try
+        {
+            Assert.Equal(new ShareAudio(2, 3), host.CutAudio);
+            Assert.True(vm.ShowingPhone && host.Cuts.Count == 2 && host.Cuts.Last().Target != gameOnlyPath,
+                "Phone gets a separate filtered copy");
+        }
+        finally { vm.ClosePhoneCommand.Execute(null); }
+        host.KeyFrames = false;
+        vm.TrimStart = 1;
+        Copy(vm, 0);
+        Assert.Equal(new ShareAudio(2, 3), host.Transcodes.Last().Plan.Audio);
+        vm.Open(Clip);
+        Assert.Equal(Clip, vm.DragFile);
+        Assert.True(ShareAudio.Find(info with { AudioNames = ["Mix", "Game + Chat", "System", "Microphone"] }) == null, "Shared track");
+        Assert.True(ShareAudio.Find(info with { AudioNames = ["Mix", "Game", "Game", "Mic"] }) == null, "Ambiguous track");
+        Assert.True(ShareAudio.Find(info with { AudioNames = null }) == null, "Unknown tracks");
     }
 
     static (ShareViewModel Vm, FakeHost Host) Open(Action<ShareSettings>? prefs = null, MediaInfo? info = null, SharePlatform? platform = null)
@@ -574,8 +611,8 @@ public static class ShareViewModelTests
         public bool CopyPicture(string path) => inner.CopyPicture(path);
         public ShareResult Transcode(string source, string target, SharePlan plan, long maxBytes, IProgress<double> progress, CancellationToken ct) =>
             inner.Transcode(source, target, plan, maxBytes, progress, ct);
-        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct) =>
-            inner.Cut(source, target, start, end, progress, ct);
+        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct, ShareAudio? audio = null) =>
+            inner.Cut(source, target, start, end, progress, ct, audio);
         public bool CopyToClipboard(string? file, string? text) => inner.CopyToClipboard(file, text);
         public void Launch(string target) => inner.Launch(target);
         public Task<PublishOutcome> Publish(SharePlatform platform, string file, string caption, Action<string> status, CancellationToken ct) =>
@@ -584,7 +621,7 @@ public static class ShareViewModelTests
         public void GrabFrames(string clip, double[] times, int width, bool exact, Action<int, System.Windows.Media.Imaging.BitmapSource?> done) { }
         public void ReleaseFrames() { }
         public System.Windows.Media.Imaging.BitmapSource? Play(string clip, double from, double to, int width, int height,
-            Action<double> position, Action<string?> ended) => null;
+            Action<double> position, Action<string?> ended, ShareAudio? audio = null) => null;
         public void StopPlaying() { }
         public void SetPlaybackVolume(double volume) { }
         public void After(TimeSpan delay, Action action) { }
@@ -780,7 +817,7 @@ public static class ShareViewModelTests
             root = root.Parent!;
         foreach (var pick in EmojiPicks.All)
         {
-            string file = Path.Combine(root.FullName, "src", "Kairos", "Ui", "Assets", "Emoji", pick.File);
+            string file = Path.Combine(root.FullName, "src", "UTA", "Ui", "Assets", "Emoji", pick.File);
             Assert.True(File.Exists(file), $"{pick.Emoji}: {pick.File}");
         }
         Assert.Equal("🔥", EmojiPicks.Categories[0].Emoji[0].Emoji, "fire first");

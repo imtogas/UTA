@@ -35,23 +35,29 @@ internal sealed partial class Hub
         var caption=T(facts,14,"#E7DDEA");
         if(title==null)caption.FlowDirection=FlowDirection.LeftToRight;
         text.Children.Add(caption);
+        Button? compactStart=null;
         if(title!=null){
             var actions=new WrapPanel{Margin=new(0,10,0,0)};
             var start=IconAction("play",current!=null?L("استئناف","Resume"):L("تشغيل","Play"),()=>Play(title,null),true);
             start.Padding=new(19,10,19,10);
+            compactStart=start;
             actions.Children.Add(start);
             var w=For(title);
             var heart=Btn(new PhIcon{Kind="heart",Size=20,Foreground=B(w.Favorite?mint:"#FFFFFF")},()=>{w.Favorite=!w.Favorite;Save(title);});
+            heart.Padding=new(10);
             heart.ToolTip=w.Favorite?L("إزالة من المفضلة","Remove from favorites"):L("إضافة للمفضلة","Add to favorites");
             actions.Children.Add(heart);
-            actions.Children.Add(Btn(L("التفاصيل","Details"),()=>ShowTitle(title[0].Show)));
+            var details=Btn(L("التفاصيل","Details"),()=>ShowTitle(title[0].Show));
+            details.MinHeight=40;
+            actions.Children.Add(details);
             text.Children.Add(actions);
         }
         hero.SizeChanged+=(_,_)=>{
             var width=hero.ActualWidth;
             hero.MinHeight=Math.Clamp(width*.29,205,440);
             shade.GradientStops[1].Offset=width<690?.49:.39;
-            text.MaxWidth=Math.Clamp(width*.46,190,650);
+            text.MaxWidth=Math.Clamp(width*.46,title==null?190:252,650);
+            if(compactStart!=null)compactStart.Padding=width<600?new(12,10,12,10):new(19,10,19,10);
             heading.FontSize=width<710?23:width>1100?40:32;
             heading.MaxHeight=heading.FontSize*2.6;
         };

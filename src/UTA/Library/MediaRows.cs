@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using UTA.Ui;
 
 namespace UTA.Library;
@@ -48,7 +49,7 @@ internal sealed partial class Hub
         footer.Children.Add(line);
         if(progress>0)
         {
-            var bar=WatchLine(progress);
+            var bar=WatchLine("resume",file.Path,progress);
             bar.Margin=new(0);
             footer.Children.Add(bar);
         }
@@ -76,14 +77,30 @@ internal sealed partial class Hub
         tile.Unloaded+=(_,_)=>body.SizeChanged-=Resize;
         return tile;
     }
-    static Border WatchLine(double fraction)
+    // Library rows are rebuilt on a metadata refresh. Remember only the last fraction,
+    // never the visuals, so unchanged titles don't animate on every refresh.
+    readonly Dictionary<(string surface,string path),double> watchFills=[];
+    Border WatchLine(string surface,string path,double fraction)
     {
-        var line=new Grid{Height=4,Background=B("#625C6168")};
-        fraction=Math.Clamp(fraction,0,1);
-        line.ColumnDefinitions.Add(new(){Width=new(fraction,GridUnitType.Star)});
-        line.ColumnDefinitions.Add(new(){Width=new(1-fraction,GridUnitType.Star)});
-        line.Children.Add(new Border{Background=B(mint),CornerRadius=new(2)});
-        return new Border{Child=line,Margin=new(8,6,12,3)};
+        fraction=double.IsFinite(fraction)?Math.Clamp(fraction,0,1):0;
+        var scale=new ScaleTransform(fraction,1);
+        var line=new Border{Height=4,CornerRadius=new(2),Background=B("#625C6168"),Margin=new(8,6,12,3),
+            Child=new Border{CornerRadius=new(2),Background=B(mint),RenderTransform=scale}};
+        line.Loaded+=OnLoaded;
+        void OnLoaded(object sender,RoutedEventArgs e)
+        {
+            line.Loaded-=OnLoaded;
+            var key=(surface,path);
+            double from=watchFills.GetValueOrDefault(key);
+            if(watchFills.Count>=768&&!watchFills.ContainsKey(key))watchFills.Remove(watchFills.Keys.First());
+            watchFills[key]=fraction;
+            if(!Owner.DialogMotion||!line.IsVisible||!scroll.IsAncestorOf(line)||Math.Abs(from-fraction)*line.ActualWidth<1)return;
+            var origin=line.TranslatePoint(new Point(),scroll);
+            if(origin.Y<0||origin.Y>scroll.ActualHeight||origin.X<0||origin.X>scroll.ActualWidth)return;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(from,fraction,TimeSpan.FromMilliseconds(210)){
+                EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});
+        }
+        return line;
     }
     static Button IconAction(string kind,string text,Action action,bool accent=false,bool mirrors=false)
     {
@@ -113,7 +130,7 @@ internal sealed partial class Hub
         System.Windows.Automation.AutomationProperties.SetName(play,play.ToolTip.ToString());
         return play;
     }
-    static Border MediaRow(UIElement content)=>new(){Child=content,BorderBrush=B("#303238"),BorderThickness=new(0,0,0,1),
+    static Border MediaRow(UIElement content)=>new(){Child=content,BorderBrush=Glass.Line,BorderThickness=new(0,0,0,1),
         Margin=new(8,0,8,0),Padding=new(0,11,0,11)};
     string EpisodeLabel(Asset f)
     {

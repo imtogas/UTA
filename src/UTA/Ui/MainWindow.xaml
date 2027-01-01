@@ -94,7 +94,14 @@
                     <TextBlock x:Name="Wordmark" Text="UTA" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"
                                Margin="9,0,0,0" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
                 </StackPanel>
-                <Button DockPanel.Dock="Bottom" Style="{StaticResource Ghost}" Content="UTA Home" Click="OpenPlayer" Margin="10,2,10,12"/>
+                <Button DockPanel.Dock="Bottom" Style="{StaticResource Ghost}" Click="OpenPlayer" Margin="10,2,10,12"
+                        Height="36" Padding="0" AutomationProperties.Name="UTA Home" ToolTip="UTA Home">
+                    <StackPanel Orientation="Horizontal">
+                        <l:PhIcon Kind="house" Size="17" VerticalAlignment="Center" Foreground="#FF99B0"/>
+                        <TextBlock x:Name="HomeLabel" Text="UTA Home" Margin="9,0,0,0" FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <!-- Twelve entries no longer fit the smallest window: the list scrolls (its bar shows only then) -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <l:SegmentBar Style="{StaticResource NavBar}" Margin="10,0,10,12">

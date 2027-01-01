@@ -56,7 +56,7 @@ public static unsafe class ClipCutter
 
     /// <param name="allTracks">Every sound track with its name, as an edit keeps them; otherwise the first, the full mix.</param>
     public static ShareResult Cut(string source, string target, double start, double end, IProgress<double>? progress, CancellationToken ct,
-        string movflags = "+faststart", bool allTracks = false)
+        string movflags = "+faststart", bool allTracks = false, ShareAudio? selection = null)
     {
         ClipTranscoder.RequireLoaded();
         if (!File.Exists(source))
@@ -72,17 +72,25 @@ public static unsafe class ClipCutter
             int video = ffmpeg.av_find_best_stream(input, AVMediaType.AVMEDIA_TYPE_VIDEO, -1, -1, null, 0);
             if (video < 0)
                 throw new ShareException("The clip has no video.", "share.err.clip");
+            var selected = selection?.Resolve(input);
             var audio = new List<int>();
-            for (int i = 0; i < input->nb_streams && (allTracks || audio.Count == 0); i++)
+            if (selected is { } chosen)
             {
-                if (input->streams[i]->codecpar->codec_type == AVMediaType.AVMEDIA_TYPE_AUDIO)
-                    audio.Add(i);
+                if (chosen.Mic == null) audio.Add(chosen.Game);
+            }
+            else
+            {
+                for (int i = 0; i < input->nb_streams && (allTracks || audio.Count == 0); i++)
+                    if (input->streams[i]->codecpar->codec_type == AVMediaType.AVMEDIA_TYPE_AUDIO)
+                        audio.Add(i);
             }
 
             ClipTranscoder.Check(ffmpeg.avformat_alloc_output_context2(&output, null, "mp4", temp), "Preparing the file");
             var map = new Dictionary<int, int>();
             foreach (int index in audio.Prepend(video))
                 map[index] = ClipTranscoder.CopyStream(output, input->streams[index], named: allTracks);
+            using var mixer = selected is { Mic: int mic } pair
+                ? new ShareMixWriter(input, output, pair.Game, mic, 0) : null;
             ClipTranscoder.WriteHeader(output, temp, movflags);
 
             // Back to the key frame at or before the start.
@@ -96,7 +104,7 @@ public static unsafe class ClipCutter
             bool videoDone = false;
             var audioLeft = new HashSet<int>(audio);
             double span = Math.Max(0.001, end - start);
-            while (!(videoDone && audioLeft.Count == 0))
+            while (!(videoDone && audioLeft.Count == 0 && (mixer == null || mixer.Done)))
             {
                 ct.ThrowIfCancellationRequested();
                 if (!ClipTranscoder.Next(input, packet))
@@ -105,7 +113,10 @@ public static unsafe class ClipCutter
                 {
                     int index = packet->stream_index;
                     if (!map.TryGetValue(index, out int outIndex))
+                    {
+                        if (!double.IsNaN(origin)) mixer?.Feed(packet, origin, endAt, ct);
                         continue;
+                    }
                     AVRational tb = input->streams[index]->time_base;
                     long stamp = packet->pts != ffmpeg.AV_NOPTS_VALUE ? packet->pts : packet->dts;
                     double time = stamp * ffmpeg.av_q2d(tb);
@@ -151,6 +162,7 @@ public static unsafe class ClipCutter
                     ffmpeg.av_packet_unref(packet);
                 }
             }
+            mixer?.Finish(origin, endAt, ct);
             ClipTranscoder.Check(ffmpeg.av_write_trailer(output), "Finishing the file");
             ffmpeg.avio_closep(&output->pb);
             string final = ClipTranscoder.Place(temp, target);

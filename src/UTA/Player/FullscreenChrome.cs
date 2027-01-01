@@ -56,6 +56,9 @@ public partial class PlayerWindow
         }
         else
         {
+            SyncPause(false);
+            pauseLayer?.Dispose();
+            pauseLayer=null;
             var footer=(StackPanel)lower!.Child;
             footer.SizeChanged-=FooterSize;
             foreach(var layer in new[]{upper!,lower,drawer!})
@@ -103,6 +106,7 @@ public partial class PlayerWindow
         upper.Show(active&&TopBar.Visibility==Visibility.Visible);
         lower.Show(active&&(Transport.Visibility==Visibility.Visible||Notice.Visibility==Visibility.Visible||EpisodeActions.Visibility==Visibility.Visible));
         drawer.Show(active&&Side.Visibility==Visibility.Visible);
+        SyncPause(active);
     }
 
     internal void SetPlayingTitle(string? path)

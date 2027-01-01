@@ -11,6 +11,16 @@ namespace UTA.Tests;
 /// </summary>
 public static class StatusRaiseTests
 {
+    [Test]
+    public static void Only_hidden_idle_settings_slow_their_status_requests()
+    {
+        Assert.Equal(1000, SettingsViewModel.PollMs(true, false, null));
+        Assert.Equal(500, SettingsViewModel.PollMs(false, false, null));
+        Assert.Equal(500, SettingsViewModel.PollMs(true, true, null));
+        Assert.Equal(200, SettingsViewModel.PollMs(true, false, "enrolling"));
+        Assert.Equal(200, SettingsViewModel.PollMs(true, true, "testing"));
+    }
+
     static StatusDto Status(int bufferSeconds = 30, long memoryMb = 700, bool recording = false, bool paused = false) =>
         new(new EngineStatus(true, recording, 60, 0, 0, 1000, bufferSeconds, 300, "obs_nvenc_av1_tex", 2560, 1440, memoryMb, 600, @"D:\Clips", false, null),
             null, null, paused, false, "1.2.0");
@@ -49,6 +59,19 @@ public static class StatusRaiseTests
         var told = Told(vm);
         vm.SeedStatus(Status());
         Assert.Equal(0, told.Count, "nothing told for the same status");
+    });
+
+    [Test]
+    public static void Stable_meters_do_not_refresh_the_whole_strip() => TestKit.OnSta(() =>
+    {
+        var vm = Model(onStatusPage: true);
+        var reading = new LoadReading(1.2, 14, 350L << 20);
+        vm.SeedLoad(reading);
+        var told = Told(vm);
+        for (int i = 0; i < 60; i++) vm.SeedLoad(reading);
+        Assert.Equal(0, told.Count);
+        vm.SeedLoad(new LoadReading(1.2, 15, 350L << 20));
+        Assert.Equal(nameof(SettingsViewModel.LoadEncoderText), told.Single().Name);
     });
 
     [Test]

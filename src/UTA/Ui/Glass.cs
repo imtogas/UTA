@@ -26,6 +26,16 @@ public static class Glass
     public static Brush Field {get;}=Finish(("#8C150E19",0),("#55211B2B",1));
     public static Brush Line {get;}=Finish(("#50FFFFFF",0),("#18FFFFFF",.45),("#29FFFFFF",1));
     public static Brush Selected {get;}=Finish(("#665E253B",0),("#843C192B",1));
+    public static Brush Navigation {get;}=NavigationFill();
+    static Brush NavigationFill()
+    {
+        var fill=new LinearGradientBrush{
+            StartPoint=new(0,0),EndPoint=new(1,.75),
+            GradientStops={new(Color.FromArgb(113,234,66,108),0),new(Color.FromArgb(75,170,45,84),.54),
+                new(Color.FromArgb(28,255,219,242),1)}};
+        fill.Freeze();
+        return fill;
+    }
     public static Brush Rim=>Edge;
     internal static Border Group(UIElement content)
     {

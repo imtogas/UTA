@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using UTA.Ui;
 
@@ -121,6 +122,35 @@ public partial class PlayerWindow
         var card=(Border)stamp.Child;
         double left=Math.Clamp(x-card.Width/2,0,Math.Max(0,width-card.Width));
         if(stamp.HorizontalOffset!=left)stamp.HorizontalOffset=left;
+    }
+
+    // Animate only the painted fill and thumb. Seeking, time labels and bindings
+    // always see the exact MPV value, including during drags and large jumps.
+    void SmoothProgress(object sender,RoutedPropertyChangedEventArgs<double> e)
+    {
+        var bar=(ProgressBar)sender;
+        if(!bar.IsVisible||!bar.IsLoaded||bar.Template?.FindName("PART_Indicator",bar) is not FrameworkElement fill)return;
+        var thumb=bar.TemplatedParent is Slider slider?
+            (slider.Template.FindName("PART_Track",slider) as System.Windows.Controls.Primitives.Track)?.Thumb:null;
+        double step=e.NewValue-e.OldValue;
+        double pixels=bar.ActualWidth*step/Math.Max(.1,bar.Maximum);
+        if(!syncing||dragging||e.NewValue<=0||step<=0||step>1.25||pixels>24||state?.Paused!=false||!MotionAllowed)
+        {
+            if(fill.RenderTransform is ScaleTransform {IsFrozen:false} scale)scale.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+            if(thumb?.RenderTransform is TranslateTransform {IsFrozen:false} shift)shift.BeginAnimation(TranslateTransform.XProperty,null);
+            return;
+        }
+        if(fill.RenderTransform is not ScaleTransform {IsFrozen:false} grow)
+            fill.RenderTransform=grow=new ScaleTransform();
+        var duration=TimeSpan.FromMilliseconds(Math.Clamp(1000*step/Math.Max(.1,state.Speed),55,180));
+        double start=Math.Clamp(grow.ScaleX*e.OldValue/e.NewValue,0,1);
+        grow.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(start,1,duration){FillBehavior=FillBehavior.Stop});
+        if(thumb!=null)
+        {
+            if(thumb.RenderTransform is not TranslateTransform {IsFrozen:false} move)
+                thumb.RenderTransform=move=new TranslateTransform();
+            move.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(move.X-pixels,0,duration){FillBehavior=FillBehavior.Stop});
+        }
     }
 
     void ConfigureSeek()

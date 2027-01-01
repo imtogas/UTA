@@ -23,7 +23,10 @@ internal sealed record MediaName(string Title,int Year,int Season,int Episode,in
         return label.Length==0?value:label;
     }
     const RegexOptions Rx=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
-    static Match Find(string value,string pattern)=>Regex.Match(value,pattern,Rx,TimeSpan.FromMilliseconds(120));
+    // Only fixed grammar patterns enter this cache. Never retain file names or matches.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string,Regex> grammar=new();
+    static Regex Rule(string pattern)=>grammar.GetOrAdd(pattern,static p=>new Regex(p,Rx,TimeSpan.FromMilliseconds(120)));
+    static Match Find(string value,string pattern)=>Rule(pattern).Match(value);
     public static string FolderTitle(string path)
     {
         var parent=new FileInfo(path).Directory;

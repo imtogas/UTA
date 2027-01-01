@@ -27,7 +27,9 @@
         </Style>
         <!-- A small label floating on the live picture -->
         <Style x:Key="Chip" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource FloatingBar}"/>
+            <Setter Property="Background" Value="#D61C1621"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{x:Static l:Glass.Line}"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="12,6"/>
         </Style>
@@ -38,7 +40,9 @@
             <Setter Property="Margin" Value="0"/>
         </Style>
         <Style x:Key="MeterFigure" TargetType="TextBlock" BasedOn="{StaticResource Value}">
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
         </Style>
         <!-- A part of one button in two (Stop and Pause while recording): Ghost's look and states, rounded at its own end only
@@ -110,36 +114,35 @@
                     <Binding Path="ActualHeight" ElementName="Below"/>
                 </MultiBinding>
             </Grid.Height>
-            <!-- The picture, clipped to the card's shape and faded out at its foot so the window itself shows through: a two-colour
-                 page is a gradient, and corners or a fade painted in its colour would show an edge. 0D: the 5% the old page-colour fade (F2) left. -->
-            <Grid l:RoundClip.Radius="28">
-                <Grid.OpacityMask>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="Black" Offset="0.62"/>
-                        <GradientStop Color="#0D000000" Offset="1"/>
-                    </LinearGradientBrush>
-                </Grid.OpacityMask>
-                <Border x:Name="Stage" CornerRadius="28" Background="{DynamicResource Player}" FlowDirection="LeftToRight" AutomationProperties.Name="{l:T status.preview}">
-                    <Border CornerRadius="28">
+            <!-- One static scrim over the picture. No full-frame opacity mask or live blur. -->
+            <Grid l:RoundClip.Radius="22">
+                <Border x:Name="Stage" CornerRadius="22" Background="{DynamicResource Player}" FlowDirection="LeftToRight" AutomationProperties.Name="{l:T status.preview}">
+                    <Border CornerRadius="22">
                         <Border.Background><ImageBrush ImageSource="{Binding Preview}" Stretch="UniformToFill"/></Border.Background>
                     </Border>
                 </Border>
                 <!-- The picture on the card, as OBS Studio shows its own (every frame, nothing through memory); the one above when it cannot -->
                 <l:LiveStage FlowDirection="LeftToRight" Active="{Binding PreviewLive}" OnCard="{Binding PreviewOnCard, Mode=OneWayToSource}"/>
-                <!-- Hero at the top, under the page's name -->
-                <Border>
+                <Border BorderBrush="{x:Static l:Glass.Line}" BorderThickness="1" CornerRadius="22" IsHitTestVisible="False">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="{DynamicResource HeroFadeColor}" Offset="0"/>
-                            <GradientStop Color="{DynamicResource HeroClearColor}" Offset="0.3"/>
+                            <GradientStop Color="#AD110D16" Offset="0"/>
+                            <GradientStop Color="#00110D16" Offset=".32"/>
+                            <GradientStop Color="#00110D16" Offset=".58"/>
+                            <GradientStop Color="#AE110D16" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
             </Grid>
 
-            <!-- The head: the page's name; the camera, the picture's size and its frames. Over the picture's dark top, so in
-                 Kairos's dark colours in every theme (OnVideo); the foot below lies on the page's fade -->
-            <DockPanel Margin="28,22,28,0" VerticalAlignment="Top" l:OnVideo.Area="True">
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24" IsHitTestVisible="False"
+                        Visibility="{Binding EngineOnline, Converter={StaticResource Vis}, ConverterParameter=invert}">
+                <Image Source="{DynamicResource UtaLogo}" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Text="Every moment has a rhythm." FontSize="14" FontWeight="SemiBold" Margin="0,8,0,0"
+                           Foreground="#DBCBD6" FlowDirection="LeftToRight"/>
+            </StackPanel>
+            <DockPanel Margin="18,16,18,0" VerticalAlignment="Top" l:OnVideo.Area="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                     <Border Style="{StaticResource Chip}" Margin="0,0,8,0" Visibility="{Binding CameraOn, Converter={StaticResource Vis}}">
                         <StackPanel Orientation="Horizontal">
@@ -154,12 +157,17 @@
                         </TextBlock>
                     </Border>
                 </StackPanel>
-                <TextBlock Style="{StaticResource Title}" Text="{l:T nav.status}" Margin="0"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="4" Height="19" CornerRadius="2" Background="#FF5474" Margin="0,0,9,0"/>
+                    <TextBlock Text="{l:T nav.status}" FontWeight="SemiBold" FontSize="21" Foreground="White"/>
+                </StackPanel>
             </DockPanel>
 
             <!-- The foot, on the picture's lower edge: what the instant replay is doing and how full it is, its buffer as a
                  thin line under it. The actions are the row under the picture. -->
-            <Grid VerticalAlignment="Bottom" Margin="20,0,20,12">
+            <Border VerticalAlignment="Bottom" Margin="14" Padding="16,12" Background="#DF17121D"
+                    CornerRadius="15" BorderBrush="{x:Static l:Glass.Line}" BorderThickness="1">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -174,6 +182,11 @@
                     </StackPanel>
                 </StackPanel>
                 <DockPanel Grid.Row="1" VerticalAlignment="Center">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding SaveVisible, Converter={StaticResource Vis}}">
+                        <TextBlock Text="{l:T status.buffer}" FontSize="12" Foreground="#D7CBDA" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding BufferText}" FontFamily="{StaticResource MonoFont}" FontSize="15" FontWeight="SemiBold" Foreground="#FF99AF"
+                                   FlowDirection="LeftToRight" Margin="10,0,0,0"/>
+                    </StackPanel>
                     <Ellipse DockPanel.Dock="Left" Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,9,0">
                         <Ellipse.Style>
                             <Style TargetType="Ellipse">
@@ -185,17 +198,21 @@
                             </Style>
                         </Ellipse.Style>
                     </Ellipse>
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding StateTitle}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,1,0,0" Visibility="{Binding SaveVisible, Converter={StaticResource Vis}}">
-                        <TextBlock Text="{l:T status.buffer}" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                        <TextBlock Text="{Binding BufferText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}"
-                                   FlowDirection="LeftToRight" Margin="8,0,0,0"/>
-                    </StackPanel>
+                    <TextBlock Text="{Binding StateTitle}" FontSize="16" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
-                <ProgressBar Grid.Row="2" Height="3" Margin="0,10,0,0" Minimum="0" Maximum="1" Value="{Binding BufferProgress, Mode=OneWay}"
-                             Foreground="{DynamicResource AccentText}" Background="{DynamicResource Stroke}" BorderThickness="0"
-                             Visibility="{Binding SaveVisible, Converter={StaticResource Vis}}"/>
+                <ProgressBar Grid.Row="2" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="1" Value="{Binding BufferProgress, Mode=OneWay}"
+                             Visibility="{Binding SaveVisible, Converter={StaticResource Vis}}">
+                    <ProgressBar.Template>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid x:Name="PART_Track">
+                                <Border CornerRadius="2.5" Background="#35FFFFFF"/>
+                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2.5" Background="#FF5474"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </ProgressBar.Template>
+                </ProgressBar>
             </Grid>
+            </Border>
         </Grid>
 
         <!-- The actions, each with its icon, its name and its key. One solid rose button: Save clip while instant replay is on,
@@ -320,49 +337,72 @@
             </Border>
 
             <!-- What Kairos itself takes from the PC (read once a second while this page is looked at), and its frames -->
-            <Border x:Name="Meters" Background="{DynamicResource Panel}" CornerRadius="24" Padding="4,14" Margin="0,0,0,12"
-                    BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
-                <!-- The four figures spread over the line: the first at its start, the last ending at its end, equal gaps -->
-                <Grid Margin="32,0">
+            <Border x:Name="Meters" Background="{x:Static l:Glass.Card}" CornerRadius="18" Padding="0,13" Margin="0,0,0,12"
+                    BorderBrush="{x:Static l:Glass.Line}" BorderThickness="1">
+                <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition/><ColumnDefinition Width="1"/>
+                        <ColumnDefinition Width="1.18*"/><ColumnDefinition Width="1"/>
+                        <ColumnDefinition/><ColumnDefinition Width="1"/>
+                        <ColumnDefinition/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource MeterName}" Text="{l:T load.cpu}"/>
-                        <TextBlock Style="{StaticResource MeterFigure}" Text="{Binding LoadCpuText}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Style="{StaticResource MeterName}" Text="{l:T load.encoder}"/>
-                        <TextBlock Style="{StaticResource MeterFigure}" Text="{Binding LoadEncoderText}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="4">
-                        <TextBlock Style="{StaticResource MeterName}" Text="{l:T status.memory}"/>
-                        <TextBlock Style="{StaticResource MeterFigure}" Text="{Binding LoadMemoryText}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="6">
-                        <TextBlock Style="{StaticResource MeterName}" Text="{l:T quality.fps}"/>
-                        <TextBlock Text="{Binding FramesNow}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource MeterFigure}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding FramesLosing}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
+                    <DockPanel Grid.Column="0" Margin="14,0,6,0">
+                        <Border DockPanel.Dock="Left" Background="{x:Static l:Glass.Inset}" CornerRadius="11" Width="32" Height="32"
+                                VerticalAlignment="Center" Margin="0,0,10,0">
+                            <l:PhIcon Kind="gauge" Size="17" Foreground="#FF9EB2" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource MeterName}" Text="{l:T load.cpu}"/>
+                            <TextBlock Style="{StaticResource MeterFigure}" Text="{Binding LoadCpuText}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Column="1" Background="#24FFFFFF" Margin="0,4"/>
+                    <DockPanel Grid.Column="2" Margin="14,0,6,0">
+                        <Border DockPanel.Dock="Left" Background="{x:Static l:Glass.Inset}" CornerRadius="11" Width="32" Height="32"
+                                VerticalAlignment="Center" Margin="0,0,10,0">
+                            <l:PhIcon Kind="monitor-play" Size="17" Foreground="#FF9EB2" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource MeterName}" Text="{l:T load.encoder}"/>
+                            <TextBlock Style="{StaticResource MeterFigure}" Text="{Binding LoadEncoderText}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Column="3" Background="#24FFFFFF" Margin="0,4"/>
+                    <DockPanel Grid.Column="4" Margin="14,0,6,0">
+                        <Border DockPanel.Dock="Left" Background="{x:Static l:Glass.Inset}" CornerRadius="11" Width="32" Height="32"
+                                VerticalAlignment="Center" Margin="0,0,10,0">
+                            <l:PhIcon Kind="stack" Size="17" Foreground="#FF9EB2" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource MeterName}" Text="{l:T status.memory}"/>
+                            <TextBlock Style="{StaticResource MeterFigure}" Text="{Binding LoadMemoryText}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Column="5" Background="#24FFFFFF" Margin="0,4"/>
+                    <DockPanel Grid.Column="6" Margin="14,0,6,0">
+                        <Border DockPanel.Dock="Left" Background="{x:Static l:Glass.Inset}" CornerRadius="11" Width="32" Height="32"
+                                VerticalAlignment="Center" Margin="0,0,10,0">
+                            <l:PhIcon Kind="film-strip" Size="17" Foreground="#FF9EB2" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource MeterName}" Text="{l:T quality.fps}"/>
+                            <TextBlock Text="{Binding FramesNow}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MeterFigure}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FramesLosing}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
                 </Grid>
             </Border>
 
             <!-- The latest clip and screenshot: play, view or share them from here -->
             <UniformGrid Columns="2" Margin="-6,0,-6,0">
-                <Border Style="{StaticResource Card}" Margin="6,0" Padding="10">
+                <Border Style="{StaticResource Card}" Margin="6,0" Padding="11" CornerRadius="18">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -377,12 +417,12 @@
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,6,0" VerticalAlignment="Center">
-                            <TextBlock Text="{l:T status.lastClip}" Style="{StaticResource Caption}" Margin="0"/>
-                            <TextBlock Text="{Binding LastClipName}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
+                            <TextBlock Text="{l:T status.lastClip}" FontSize="13" FontWeight="SemiBold" Foreground="#FF9FB5"/>
+                            <TextBlock Text="{Binding LastClipName}" ToolTip="{Binding LastClipName}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
                                        HorizontalAlignment="Left" Margin="0,1,0,0"/>
                             <WrapPanel Margin="0,7,0,0" IsEnabled="{Binding HasLastClip}">
                                 <Button Style="{StaticResource Ghost}" Command="{Binding OpenLastClipCommand}" Padding="12,5" Margin="0,0,6,0">
-                                    <TextBlock Text="{l:T clips.play}" FontSize="13"/>
+                                    <StackPanel Orientation="Horizontal"><l:PhIcon Kind="play" Size="13" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="{l:T clips.play}" FontSize="13"/></StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource Ghost}" Command="{Binding ShareLastClipCommand}" Padding="9,5" Margin="0,0,6,0"
                                         ToolTip="{l:T clips.share}" AutomationProperties.Name="{l:T clips.share}">
@@ -396,7 +436,7 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Style="{StaticResource Card}" Margin="6,0" Padding="10">
+                <Border Style="{StaticResource Card}" Margin="6,0" Padding="11" CornerRadius="18">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -411,8 +451,8 @@
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,6,0" VerticalAlignment="Center">
-                            <TextBlock Text="{l:T status.lastShot}" Style="{StaticResource Caption}" Margin="0"/>
-                            <TextBlock Text="{Binding LastShotName}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
+                            <TextBlock Text="{l:T status.lastShot}" FontSize="13" FontWeight="SemiBold" Foreground="#FF9FB5"/>
+                            <TextBlock Text="{Binding LastShotName}" ToolTip="{Binding LastShotName}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"
                                        HorizontalAlignment="Left" Margin="0,1,0,0"/>
                             <WrapPanel Margin="0,7,0,0" IsEnabled="{Binding HasLastShot}">
                                 <Button Style="{StaticResource Ghost}" Command="{Binding ViewLastShotCommand}" Padding="12,5" Margin="0,0,6,0">

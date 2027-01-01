@@ -436,18 +436,19 @@ public static unsafe class ClipTranscoder
         return Marshal.PtrToStringUTF8((IntPtr)buffer) ?? code.ToString();
     }
 
-    /// <summary>The source file: its video stream and the first audio stream (track 1 = the full mix).</summary>
+    /// <summary>The source video and the selected sound stream (default: the full mix).</summary>
     internal sealed class Input : IDisposable
     {
         AVFormatContext* _format;
         public AVFormatContext* Format => _format;
         public AVStream* Video { get; }
         public AVStream* Audio { get; }
+        public int? MicStream { get; }
         public int AudioStreams { get; }
         /// <summary>Each sound track's name (its handler name; "" when it has none).</summary>
         public List<string> AudioNames { get; } = [];
 
-        public Input(string path)
+        public Input(string path, ShareAudio? selection = null)
         {
             if (!File.Exists(path))
                 throw new ShareException($"The clip was not found: {path}", "share.err.gone");
@@ -473,6 +474,12 @@ public static unsafe class ClipTranscoder
                 }
                 if (Video == null)
                     throw new ShareException("The clip has no video.", "share.err.clip");
+                if (selection != null)
+                {
+                    var pair = selection.Resolve(format);
+                    Audio = format->streams[pair.Game];
+                    MicStream = pair.Mic;
+                }
             }
             catch
             {
@@ -526,10 +533,13 @@ public static unsafe class ClipTranscoder
         /// <summary>The clip is HDR10: its copy is made SDR.</summary>
         bool Hdr => HdrVideo.IsPq(_input.Video->codecpar->color_trc);
 
+        ShareMixWriter? _shareMix;
+        double _mixStart, _mixEnd;
+
         Pass(string source, SharePlan plan)
         {
             _plan = plan;
-            _input = new Input(source);
+            _input = new Input(source, plan.Audio);
             _rate = ffmpeg.av_d2q(plan.Fps, 100_000);
         }
 
@@ -610,7 +620,13 @@ public static unsafe class ClipTranscoder
             _outVideo->time_base = _encoder->time_base;
             _outVideo->avg_frame_rate = _rate;
 
-            if (_input.Audio != null)
+            if (_input.MicStream is int mic)
+            {
+                _shareMix = new ShareMixWriter(_input.Format, output, _input.Audio->index, mic, _plan.AudioBitrate);
+                _mixStart = VideoOrigin(_input.Video) / 1_000_000d + _plan.Start;
+                _mixEnd = _mixStart + _plan.Duration;
+            }
+            else if (_input.Audio != null)
             {
                 _outAudio = ffmpeg.avformat_new_stream(output, null);
                 if (_plan.AudioBitrate > 0)
@@ -669,6 +685,11 @@ public static unsafe class ClipTranscoder
                         CheckDecode(ffmpeg.avcodec_send_packet(_decoder, _packet));
                         videoDone = ReceiveDecoded(progress, ct);
                     }
+                    else if (_shareMix != null)
+                    {
+                        _shareMix.Feed(_packet, _mixStart, _mixEnd, ct);
+                        audioDone = _shareMix.Done;
+                    }
                     else if (_packet->stream_index == audioIndex && !audioDone)
                         audioDone = _soundEncoder != null ? DecodeSound() : CopyAudio();
                 }
@@ -695,6 +716,11 @@ public static unsafe class ClipTranscoder
                 Check(ffmpeg.av_buffersrc_add_frame(_soundSource, null), "Finishing the sound");
                 DrainSound();
                 EncodeSound(null);
+            }
+            if (_shareMix != null)
+            {
+                _shareMix.Finish(_mixStart, _mixEnd, ct);
+                _audioBytes = _shareMix.Bytes;
             }
             Encode(null);
             Check(ffmpeg.av_write_trailer(_output), "Finishing the MP4");
@@ -891,6 +917,7 @@ public static unsafe class ClipTranscoder
 
         public void Dispose()
         {
+            _shareMix?.Dispose();
             if (_output != null)
             {
                 if (_output->pb != null)

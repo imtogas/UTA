@@ -57,29 +57,43 @@ internal sealed class Recognition(Catalog db)
         var folders=list.Where(x=>x.File.Kind!="subs"&&x.File.Name.Part!="Extra").ToLookup(x=>Path.GetDirectoryName(x.File.Path),x=>x.File);
         var result=new List<Asset>();
         var inherit=new Dictionary<string,HashSet<string>>();
+        // Share only the peer vote within this snapshot. Per-file overrides and pins still run below.
+        var votes=new Dictionary<(string Title,bool Film,int Year),(int Year,string? Kind)>();
         foreach(var (f,legacy) in list)
         {
             if(f.Kind=="subs"){result.Add(f);continue;}
             var n=f.Name;
-            var candidates=groups[n.Key].Where(x=>n.Part=="Extra" || (x.Name.Episode==0)==(n.Episode==0)).ToArray();
-            if(n.Part=="Extra" && candidates.Length==0)
-            {
-                var dir=new DirectoryInfo(Path.GetDirectoryName(f.Path)!);
-                if(Has(dir.Name,@"^(extras?|trailers?|bonus)$"))dir=dir.Parent!;
-                if(dir!=null && !dir.FullName.Equals(f.Root,StringComparison.OrdinalIgnoreCase))
-                    candidates=folders[dir.FullName].ToArray();
-            }
+            var bucket=(Title:n.Key,Film:n.Episode==0,n.Year);
             string kind=f.Kind;
-            if(candidates.Length>0 && candidates.Select(x=>x.Name.Key).Distinct().Count()==1)
+            Asset[] candidates=[];
+            if(n.Part!="Extra" && votes.TryGetValue(bucket,out var vote))
             {
-                var years=candidates.Select(x=>x.Name.Year).Where(x=>x!=0).Distinct().ToArray();
-                if(n.Year==0 && years.Length==1)n=n with{Year=years[0]};
-                var peers=candidates.Where(x=>x.Name.Year==0 || x.Name.Year==n.Year).ToArray();
-                if(peers.Length>0 && (years.Length<=1||n.Year!=0))
+                if(n.Year!=vote.Year)n=n with{Year=vote.Year};
+                kind=vote.Kind??kind;
+            }
+            else
+            {
+                candidates=groups[bucket.Title].Where(x=>n.Part=="Extra" || (x.Name.Episode==0)==bucket.Film).ToArray();
+                if(n.Part=="Extra" && candidates.Length==0)
                 {
-                    kind=peers.GroupBy(x=>x.Kind).OrderByDescending(g=>g.Count()).First().Key;
-                    if(n.Part=="Extra")n=n with{Title=peers[0].Name.Title};
+                    var dir=new DirectoryInfo(Path.GetDirectoryName(f.Path)!);
+                    if(Has(dir.Name,@"^(extras?|trailers?|bonus)$"))dir=dir.Parent!;
+                    if(dir!=null && !dir.FullName.Equals(f.Root,StringComparison.OrdinalIgnoreCase))
+                        candidates=folders[dir.FullName].ToArray();
                 }
+                string? winner=null;
+                if(candidates.Length>0 && (n.Part!="Extra" || candidates.Select(x=>x.Name.Key).Distinct().Count()==1))
+                {
+                    var years=candidates.Select(x=>x.Name.Year).Where(x=>x!=0).Distinct().ToArray();
+                    if(n.Year==0 && years.Length==1)n=n with{Year=years[0]};
+                    var peers=candidates.Where(x=>x.Name.Year==0 || x.Name.Year==n.Year).ToArray();
+                    if(peers.Length>0 && (years.Length<=1||n.Year!=0))
+                    {
+                        kind=winner=peers.GroupBy(x=>x.Kind).OrderByDescending(g=>g.Count()).First().Key;
+                        if(n.Part=="Extra")n=n with{Title=peers[0].Name.Title};
+                    }
+                }
+                if(n.Part!="Extra")votes[bucket]=(n.Year,winner);
             }
             var item=f with{Kind=kind,Name=n};
             string key=item.Show;

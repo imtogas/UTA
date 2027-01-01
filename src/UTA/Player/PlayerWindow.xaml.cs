@@ -277,6 +277,9 @@ public partial class PlayerWindow : Window
     void Idle()
     {
         ClearPreview();
+        CancelSubtitleJob();
+        syncCache=null;
+        details=null;
         EndHoldSpeed();
         DrawChapterMarkers([],0);
         EpisodeActions.Visibility=Visibility.Collapsed;
@@ -287,7 +290,7 @@ public partial class PlayerWindow : Window
         if(engine!=null){engine.Stop();retiring=engine.Worker;engine=null;}
         FlushPicture();currentPlan=null;titlePicture=null;state=null;
         DismissOverlays();
-        if(pane.StartsWith("share-"))HideSide();
+        if(pane=="sync" || pane.StartsWith("share-"))HideSide();
         videoActive=false;
         FloatChrome(false);
         Host.Visibility=Visibility.Collapsed;
@@ -355,13 +358,14 @@ public partial class PlayerWindow : Window
                 Seek.Value=s.Time;
                 Elapsed.Text=Clock(s.Time);
             }
-            Total.Text=Clock(s.Duration);
+            if(old==null || (long)old.Duration!=(long)s.Duration)Total.Text=Clock(s.Duration);
             play.Kind=s.Paused||s.Path==""?"play":"pause";
             speaker.Kind=s.Muted||s.Volume==0?"speaker-slash":"speaker-high";
             if(!volume.IsMouseCaptureWithin)volume.Value=s.Volume;
-            speed.Content=$"{s.Speed:0.##}×";
+            if(old?.Speed!=s.Speed)speed.Content=$"{s.Speed:0.##}×";
             if(s.Path!="") {prefs.Volume=s.Volume; prefs.Mute=s.Muted;}
             if(s.Paused && old?.Paused!=true) Wake();
+            else if(s.Paused||showingPause)SyncChrome();
         }
         finally {syncing=false;}
     }

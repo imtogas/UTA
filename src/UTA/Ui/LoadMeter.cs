@@ -53,7 +53,7 @@ public sealed class LoadMeter : IDisposable
         wall <= TimeSpan.Zero || processors <= 0 ? 0 : Math.Max(0, (now - before).TotalMilliseconds) / wall.TotalMilliseconds / processors * 100;
 
     /// <summary>The recorder's busiest video engine now (<see cref="BusiestVideoEngine"/>), null when it has none.</summary>
-    double? Encoder()
+    unsafe double? Encoder()
     {
         if (_encoder == IntPtr.Zero || PdhCollectQueryData(_query) != 0)
             return null;
@@ -65,14 +65,18 @@ public sealed class LoadMeter : IDisposable
         {
             if (PdhGetFormattedCounterArrayW(_encoder, PdhFmtDouble | PdhFmtNoCap100, ref size, out uint count, buffer) != 0)
                 return null;
-            var engines = new List<(string Name, double Value)>((int)count);
-            for (int i = 0; i < count; i++)
+            // PDH owns the UTF-16 names inside this result. Read them before freeing the
+            // buffer instead of copying every GPU counter on the machine into strings.
+            if (count > size / sizeof(CounterItem))
+                return null;
+            string prefix = $"pid_{EnginePid}_";
+            double? busiest = null;
+            foreach (ref readonly var item in new ReadOnlySpan<CounterItem>((void*)buffer, (int)count))
             {
-                var item = Marshal.PtrToStructure<CounterItem>(buffer + i * Marshal.SizeOf<CounterItem>());
-                if (item.Status is 0 or 1 /* PDH_CSTATUS_VALID_DATA, PDH_CSTATUS_NEW_DATA */ && Marshal.PtrToStringUni(item.Name) is { } name)
-                    engines.Add((name, item.Value));
+                if (item.Status is 0 or 1 && item.Name != IntPtr.Zero)
+                    Include(ref busiest, MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)item.Name), item.Value, prefix);
             }
-            return BusiestVideoEngine(engines, EnginePid);
+            return busiest;
         }
         finally
         {
@@ -89,13 +93,24 @@ public sealed class LoadMeter : IDisposable
     internal static double? BusiestVideoEngine(IEnumerable<(string Name, double Value)> engines, int pid)
     {
         double? busiest = null;
+        string prefix = $"pid_{pid}_";
         foreach (var (name, value) in engines)
-            if (name.StartsWith($"pid_{pid}_", StringComparison.Ordinal) && name.LastIndexOf("_engtype_", StringComparison.Ordinal) is int at and >= 0
-                && name.AsSpan(at + 9) is var type
-                && (type.StartsWith("VideoEncode", StringComparison.OrdinalIgnoreCase) || type.StartsWith("VideoCodec", StringComparison.OrdinalIgnoreCase)
-                    || type.StartsWith("VideoDecode", StringComparison.OrdinalIgnoreCase)))
-                busiest = Math.Max(busiest ?? 0, value);
-        return busiest is { } b ? Math.Min(100, b) : null;
+            Include(ref busiest, name, value, prefix);
+        return busiest;
+    }
+
+    static void Include(ref double? busiest, ReadOnlySpan<char> name, double value, string prefix)
+    {
+        if (!name.StartsWith(prefix, StringComparison.Ordinal))
+            return;
+        int at = name.LastIndexOf("_engtype_", StringComparison.Ordinal);
+        if (at < 0)
+            return;
+        var type = name[(at + 9)..];
+        if (type.StartsWith("VideoEncode", StringComparison.OrdinalIgnoreCase) ||
+            type.StartsWith("VideoCodec", StringComparison.OrdinalIgnoreCase) ||
+            type.StartsWith("VideoDecode", StringComparison.OrdinalIgnoreCase))
+            busiest = Math.Min(100, Math.Max(busiest ?? 0, value));
     }
 
     static TimeSpan CpuTime(SafeProcessHandle process) =>

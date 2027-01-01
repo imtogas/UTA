@@ -453,6 +453,7 @@ public static partial class SettingsApp
         if (live)
         {
             SettingsViewModel.PreviewFactory = () => null;
+            vm.SeedReplay(voiceState != "live-off");
             vm.SeedLoad(new LoadReading(0.4, voiceState == "live-off" ? null : 18, 520L << 20));
             if (voiceState != "live-off")
             {
@@ -1690,7 +1691,7 @@ public static partial class SettingsApp
 
         public MediaInfo Probe(string clip) => _state == "failed"
             ? throw new Engine.Share.ShareException("No H.264 encoder could be started.", "share.err.encoder")
-            : new MediaInfo(300, 2560, 1440, 60, "h264", "aac", 192_000, 3, Bytes: 333_000_000);
+            : new MediaInfo(300, 2560, 1440, 60, "h264", "aac", 192_000, 3, Bytes: 333_000_000, AudioNames: ["Mix", "Game", "Microphone"]);
 
         public ShareResult Transcode(string source, string target, SharePlan plan, long maxBytes, IProgress<double> progress, CancellationToken ct)
         {
@@ -1703,7 +1704,7 @@ public static partial class SettingsApp
             return new(target, 18_240_000, "h264_nvenc");
         }
 
-        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct) =>
+        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct, ShareAudio? audio = null) =>
             new(target, 33_000_000, "copy");
         public bool CopyToClipboard(string? file, string? text) => true;
         // share-picture: a drawn picture (no game in it) in the share panel.
@@ -1772,7 +1773,7 @@ public static partial class SettingsApp
                 done(i, image);
         }
         public void ReleaseFrames() { }
-        public BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended) => null;
+        public BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended, ShareAudio? audio = null) => null;
         public void StopPlaying() { }
         public void SetPlaybackVolume(double volume) { }
         public void After(TimeSpan delay, Action action) { }

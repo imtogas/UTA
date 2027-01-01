@@ -44,14 +44,14 @@ public sealed class WpfShareHost(Action<ShareSettings> remember, Func<string> cl
         }
     }
 
-    public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct)
+    public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct, ShareAudio? audio = null)
     {
         ShareFiles.Clean(Folder, DateTime.Now);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var took = Stopwatch.StartNew();
         try
         {
-            var result = ClipCutter.Cut(source, target, start, end, progress, ct);
+            var result = ClipCutter.Cut(source, target, start, end, progress, ct, selection: audio);
             Engine.ObsLog.Info(App.LogLines.ShareCut(end - start, result.Bytes));
             return result;
         }
@@ -179,7 +179,7 @@ public sealed class WpfShareHost(Action<ShareSettings> remember, Func<string> cl
     /// <summary>Makes the picture on the card (set by the panel when it opens).</summary>
     internal Func<double, GpuVideo?>? CardFor { get; set; }
 
-    public BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended)
+    public BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended, ShareAudio? audio = null)
     {
         StopPlaying();
         try
@@ -205,7 +205,7 @@ public sealed class WpfShareHost(Action<ShareSettings> remember, Func<string> cl
             if (_player == player)
                 StopPlaying();
             ended(failure);
-        }, video: _video);
+        }, mix: audio?.Preview, video: _video);
         player.Volume = _volume;
         _player = player;
         _pace ??= new ScreenPace(() => _player?.Tick(), () => _player?.Due() ?? false);

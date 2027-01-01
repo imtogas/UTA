@@ -173,7 +173,7 @@ public sealed partial class ShareViewModel
     /// </summary>
     void SendToPhone()
     {
-        if (_picture != null || _trimStart <= 0.01 && _trimEnd >= ClipSeconds - 0.01 && !NeedsH264ForPhones)
+        if (_picture != null || SelectedAudio == null && _trimStart <= 0.01 && _trimEnd >= ClipSeconds - 0.01 && !NeedsH264ForPhones)
         {
             ShowPhone(_clip);
             return;
@@ -370,6 +370,7 @@ public sealed partial class ShareViewModel
 
     void RaisePhone()
     {
+        Raise(nameof(CanChooseAudio));
         Raise(nameof(ShowingPhone));
         Raise(nameof(PhoneCode));
         Raise(nameof(HasPhoneCode));
@@ -392,7 +393,7 @@ public sealed partial class ShareViewModel
     /// </summary>
     public string? DragFile => !HasClip ? null
         : _prepared is { } p && p.Mb == _copyMb && Math.Abs(p.Start - _trimStart) < 0.001 && Math.Abs(p.End - _trimEnd) < 0.001 ? p.Path
-        : NeedsH264 ? null
+        : NeedsH264 || SelectedAudio != null ? null
         : _clip;
 
     /// <summary>The clip is HEVC: dragged as H.264 (<see cref="SharePlanner.PlaysEverywhere"/>), never as it is.</summary>
@@ -407,7 +408,7 @@ public sealed partial class ShareViewModel
     /// <summary>A drag with nothing to drag yet (an HEVC clip): its H.264 copy is made, with the tile's ring, for the next drag.</summary>
     public void PrepareDrag()
     {
-        if (NeedsH264 && _copyCts == null && !_clipCopying && DragFile == null)
+        if ((NeedsH264 || SelectedAudio != null) && _copyCts == null && !_clipCopying && DragFile == null)
             CopyClip();
     }
 
@@ -455,7 +456,7 @@ public sealed partial class ShareViewModel
     {
         if (_info == null || _clipCopying)
             return;
-        if (!FitsAsItIs || NeedsH264ForPhones)
+        if (SelectedAudio != null || !FitsAsItIs || NeedsH264ForPhones)
         {
             if (!TooLongForSize)
                 CopyAtSize(_copyMb);
@@ -474,8 +475,8 @@ public sealed partial class ShareViewModel
         RaiseCopy();
         // The panel closed or on another clip by the time the cut is made: nothing goes on the clipboard behind the user's
         // back, and no "failed" over another clip (review 2026-11-14).
-        string clip = _clip;
-        bool Current() => _isOpen && _clip == clip;
+        int open = _opens;
+        bool Current() => _isOpen && _opens == open && _clip == source;
         _host.Run(() =>
         {
             try
@@ -483,9 +484,9 @@ public sealed partial class ShareViewModel
                 var result = _host.Cut(source, target, start, end, new InlineProgress(_ => { }), CancellationToken.None);
                 _host.Post(() =>
                 {
+                    if (!Current()) return;
                     _clipCopying = false;
-                    if (!Current())
-                        return;
+                    RaiseCopy();
                     ShowCopied(_host.CopyToClipboard(result.Path, null));
                 });
             }
@@ -493,9 +494,10 @@ public sealed partial class ShareViewModel
             {
                 _host.Post(() =>
                 {
+                    if (!Current()) return;
                     _clipCopying = false;
-                    if (Current())
-                        Fail(e);
+                    RaiseCopy();
+                    Fail(e);
                 });
             }
         });
@@ -530,7 +532,7 @@ public sealed partial class ShareViewModel
                     _copyProgress = p;
                     Raise(nameof(CopyProgress));
                     Raise(nameof(CopyPercent));
-                }, cts.Token);
+                }, cts.Token, preferCopy: SelectedAudio != null && !NeedsH264ForPhones && (mb == 0 || FitsAsItIs));
             if (!EndCopy(cts))
                 return;
             _prepared = (mb, start, end, result.Path);
@@ -588,6 +590,7 @@ public sealed partial class ShareViewModel
 
     void RaiseCopy()
     {
+        Raise(nameof(CanChooseAudio));
         Raise(nameof(IsCopying));
         Raise(nameof(IsCopied));
         Raise(nameof(IsCopyConverting));
@@ -677,7 +680,7 @@ public sealed partial class ShareViewModel
             _playing = false;
             ShowWhereItStopped(picture);
             RaisePlayback();
-        });
+        }, SelectedAudio);
         RaisePlayback();
     }
 

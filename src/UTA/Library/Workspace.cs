@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using UTA.App;
 using UTA.Ui;
@@ -24,11 +25,12 @@ internal sealed partial class Hub
         if(lastRail!=key)
         {
             lastRail=key;
-            railMarker=null;railHighlights.Clear();
+            railMarker=null;railGlass.Visibility=Visibility.Hidden;railHighlights.Clear();
             rail.Children.Clear();
             Sidebar();
         }
         foreach(var highlight in railHighlights)highlight();
+        if(railMarker==null)railGlass.Visibility=Visibility.Hidden;
     }
     int? selected;
     double previous,location;
@@ -75,7 +77,29 @@ internal sealed partial class Hub
         bar.Children.Add(brand);return bar;
         void Resize()=>Owner.WindowState=Owner.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
     }
-    Border? railMarker;
+    // One moving background below the buttons, in the same scrolling coordinate space.
+    readonly Border railGlass=new(){
+        CornerRadius=new(12),BorderThickness=new(1),BorderBrush=Glass.Edge,IsHitTestVisible=false,
+        Background=Glass.Navigation,
+        Height=38,VerticalAlignment=VerticalAlignment.Top,Margin=new(7,0,7,0),Visibility=Visibility.Hidden,
+        RenderTransform=new TranslateTransform(),
+        Child=new Border{Width=3,Height=17,Margin=new(5,0,5,0),CornerRadius=new(2),
+            Background=B("#FF7897"),HorizontalAlignment=HorizontalAlignment.Left}
+    };
+    FrameworkElement? railMarker;
+    void PositionSelection(bool animate)
+    {
+        if(railMarker is not {IsLoaded:true,ActualHeight:>0} target)return;
+        var slide=(TranslateTransform)railGlass.RenderTransform;
+        double y=target.TranslatePoint(new Point(),(UIElement)rail.Parent).Y+1;
+        double from=slide.Y;
+        bool move=animate&&railGlass.IsVisible&&Owner.DialogMotion&&Math.Abs(y-from)>1;
+        slide.Y=y;
+        slide.BeginAnimation(TranslateTransform.YProperty,move?
+            new DoubleAnimation(from,y,TimeSpan.FromMilliseconds(185)){
+                EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop}:null);
+        railGlass.Visibility=Visibility.Visible;
+    }
     void Sidebar()
     {
         rail.Width=collapsed?54:194;rail.Margin=new(6,5,6,8);
@@ -87,40 +111,34 @@ internal sealed partial class Hub
         void Nav(string icon,string name,Action run,Func<bool>? selectedPage=null)
         {
             var line=new StackPanel{Orientation=Orientation.Horizontal};
-            var glyph=new PhIcon{Kind=icon,Size=19,VerticalAlignment=VerticalAlignment.Center};
+            var glyph=new PhIcon{Kind=icon,Size=20,VerticalAlignment=VerticalAlignment.Center};
             line.Children.Add(glyph);
             var txt=T(name,15);
             if(!collapsed){txt.Margin=new(13,0,0,0);line.Children.Add(txt);}
-            var b=Btn(line,run);b.Height=38;b.HorizontalAlignment=HorizontalAlignment.Stretch;b.Margin=new(1);b.Padding=new(13,2,8,2);
+            var b=Btn(line,run);b.Height=38;b.HorizontalAlignment=HorizontalAlignment.Stretch;b.Margin=new(1);
+            b.Padding=collapsed?new(0):new(16,2,8,2);
+            if(collapsed)b.HorizontalContentAlignment=HorizontalAlignment.Center;
             b.ToolTip=name;
             var slot=new Grid();
             slot.Children.Add(b);
-            var indicator=new Border{Width=3,Height=18,Margin=new(5,0,5,0),CornerRadius=new(2),Background=B(mint),
-                IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Left,Visibility=Visibility.Hidden};
-            slot.Children.Add(indicator);
+            b.BorderThickness=new(0);
+            b.BorderBrush=Brushes.Transparent;
+            System.Windows.Automation.AutomationProperties.SetName(b,name);
+            slot.Loaded+=(_,_)=>{if(railMarker==slot)PositionSelection(false);};
             void Paint()
             {
                 bool active=selectedPage?.Invoke()==true;
-                if(active && indicator.Visibility!=Visibility.Visible)
+                if(active&&railMarker!=slot)
                 {
-                    indicator.Visibility=Visibility.Visible;
-                    if(b.IsLoaded && railMarker is {} old && old.IsLoaded && SystemParameters.ClientAreaAnimation)
-                    {
-                        var offset=old.TranslatePoint(new Point(),indicator).Y;
-                        var slide=new TranslateTransform();
-                        indicator.RenderTransform=slide;
-                        slide.BeginAnimation(TranslateTransform.YProperty,new System.Windows.Media.Animation.DoubleAnimation(
-                            Math.Clamp(offset,-240,240),0,TimeSpan.FromMilliseconds(175)){
-                            EasingFunction=new System.Windows.Media.Animation.CubicEase(),FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
-                    }
-                    railMarker=indicator;
+                    railMarker=slot;
+                    PositionSelection(true);
                 }
-                else if(!active)indicator.Visibility=Visibility.Hidden;
-                txt.Foreground=glyph.Foreground=B(active?mint:"#DBDDE2");
+                else if(!active&&railMarker==slot)railMarker=null;
+                txt.Foreground=B(active?"#FFFFFF":"#DBDDE2");
+                glyph.Foreground=B(active?"#FF99B0":"#C8C4CE");
+                glyph.Weight=active?PhWeight.Duotone:PhWeight.Regular;
                 txt.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
-                b.Background=active?B("#15372F"):b.IsMouseOver?B("#16FFFFFF"):Brushes.Transparent;
-                b.BorderThickness=new(1);
-                b.BorderBrush=active?Glass.Edge:Brushes.Transparent;
+                b.Background=!active&&b.IsMouseOver?Glass.Inset:Brushes.Transparent;
             }
             railHighlights.Add(Paint);
             b.MouseEnter+=(_,_)=>Paint();
@@ -129,7 +147,7 @@ internal sealed partial class Hub
         }
         Nav("rows",L("القائمة","Menu"),()=>{collapsed=!collapsed;RefreshRail();});
         Group(L("مساحة العمل","WORKSPACE"));
-        Nav("app-window",Label("home"),()=>Go("home"),()=>page=="home"&&detail=="");
+        Nav("house",Label("home"),()=>Go("home"),()=>page=="home"&&detail=="");
         Group(L("التصوير والمونتاج","CAPTURE & STUDIO"));
         Nav("video-camera",L("التصوير","Capture"),()=>Access("capture"));
         Nav("scissors",L("المونتاج","Studio"),()=>Access("studio"));
@@ -301,7 +319,13 @@ internal sealed partial class Hub
     void Shelf(string tab,IEnumerable<Asset[]> list)
     {
         var items=list.Take(8).ToList();if(items.Count==0)return;
-        var all=Btn(L("عرض الكل","See all"),()=>Go(tab));all.Background=Brushes.Transparent;all.Foreground=B(mint);
+        var label=L("عرض الكل","See all");
+        var link=new StackPanel{Orientation=Orientation.Horizontal};
+        link.Children.Add(new TextBlock{Text=label,FontSize=13,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+        link.Children.Add(new PhIcon{Kind="caret-right",Mirrors=true,Size=13,Margin=new(5,1,0,0),VerticalAlignment=VerticalAlignment.Center});
+        var all=Btn(link,()=>Go(tab));all.Background=Brushes.Transparent;all.Foreground=B("#FF99B0");
+        all.Padding=new(10,6,8,6);
+        System.Windows.Automation.AutomationProperties.SetName(all,label);
         var heading=new DockPanel{Margin=new(2,8,2,0)};
         DockPanel.SetDock(all,Dock.Right);heading.Children.Add(all);
         heading.Children.Add(T(Label(tab),20,"#FFFFFF",true));body.Children.Add(heading);
@@ -325,7 +349,7 @@ internal sealed partial class Hub
     void LocalArt(Border tile,Asset item,bool episode=false,bool landscape=false)
     {
         var fallback=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
-        fallback.Children.Add(new PhIcon{Kind="film-strip",Size=25,Foreground=B("#4D807C"),HorizontalAlignment=HorizontalAlignment.Center});
+        fallback.Children.Add(new PhIcon{Kind="film-strip",Size=25,Foreground=B("#C59BAE"),HorizontalAlignment=HorizontalAlignment.Center});
         if(!episode&&(tile.Width>80||double.IsNaN(tile.Width)))fallback.Children.Add(T(L("صورة غير متاحة","Artwork unavailable"),11,muted));
         void Unavailable()
         {

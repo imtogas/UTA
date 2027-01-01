@@ -148,7 +148,7 @@ internal sealed partial class Hub
                 if(facts!="")p.Children.Add(T(facts,13,mint));
                 if(item.Duration>0)
                 {
-                    var progress=WatchLine(fraction);
+                    var progress=WatchLine("history",f.Path,fraction);
                     p.Children.Add(progress);
                     line.SizeChanged+=(_,_)=>p.Width=Math.Clamp(line.ActualWidth-230,80,480);
                 }

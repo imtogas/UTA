@@ -126,6 +126,8 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
             PipeClient.Send("voice-cancel", 800);
         _poll.Stop();
         WindowShown = false; // the load figures and the preview end with the window
+        _meter?.Dispose();
+        _meter = null;
         _deviceWatch?.Dispose();
         _watcher?.Dispose();
         // A change still waiting is written and applied before the window's process ends (after the volumes still on
@@ -1730,17 +1732,33 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
             }
             if (_status is { EnginePid: > 0 } s)
                 _meter ??= new LoadMeter(s.EnginePid);
-            _load = _meter?.Read();
+            UpdateLoad(_meter?.Read());
         }
         catch (InvalidOperationException)
         {
-            _load = null; // the recorder ended between two looks: the next status says so
+            UpdateLoad(null); // the recorder ended between two looks
         }
-        Raise(LoadFigures);
     }
 
-    /// <summary>Shows made-up load figures (used by --render).</summary>
-    internal void SeedLoad(LoadReading reading) => _load = reading;
+    string? _lastEncoderLabel;
+    void UpdateLoad(LoadReading? reading)
+    {
+        var previous = _load;
+        _load = reading;
+        if (previous?.CpuPercent != reading?.CpuPercent)
+            Raise(nameof(LoadCpuText));
+        // A software encoder has no GPU reading. Its label can change even with two null samples.
+        string encoder = LoadEncoderText;
+        if (encoder != _lastEncoderLabel)
+        {
+            _lastEncoderLabel = encoder;
+            Raise(nameof(LoadEncoderText));
+        }
+        if (previous?.MemoryBytes != reading?.MemoryBytes)
+            Raise(nameof(LoadMemoryText));
+    }
+
+    internal void SeedLoad(LoadReading reading) => UpdateLoad(reading);
 
     // Kairos's own share of the PC (the recorder and this window), one figure at a time; "–" while there is no reading.
     public string LoadCpuText => _load?.CpuPercent is { } cpu ? Text.Ltr(Percent(cpu) + "%") : "–";
@@ -1748,7 +1766,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
     public string LoadEncoderText => _load?.EncoderPercent is { } enc ? Text.Ltr(Percent(enc) + "%")
         : _status?.Engine is { } e && Engine.EncoderCatalog.ById(e.Encoder).Vendor == Engine.EncoderVendor.Software ? Text.Get("load.cpu") : "–";
     public string LoadMemoryText => _load is { } r ? Text.Ltr(FormatSize(r.MemoryBytes)) : "–";
-    static readonly string[] LoadFigures = [nameof(LoadCpuText), nameof(LoadEncoderText), nameof(LoadMemoryText)];
+
 
     string EncoderText => _status?.Engine is { } e ? StatusLogic.EncoderName(e) : "";
 
@@ -2144,6 +2162,32 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { UseStatus(read); RaiseStatus(); });
     });
 
+    bool _windowHidden;
+    internal void SetWindowHidden(bool hidden)
+    {
+        if (_windowHidden == hidden)
+            return;
+        _windowHidden = hidden;
+        if (!hidden && _poll.IsEnabled)
+        {
+            SetPollInterval();
+            Poll();
+        }
+    }
+
+    // Keep the busy heartbeat and Smart Save setup responsive. Only idle, invisible
+    // settings windows need fewer IPC requests and file checks.
+    internal static int PollMs(bool hidden, bool busy, string? voice) =>
+        voice is "enrolling" or "testing" ? 200 : hidden && !busy ? 1000 : 500;
+
+    void SetPollInterval()
+    {
+        var next = TimeSpan.FromMilliseconds(PollMs(_windowHidden,
+            _windowHidden && (_launching || StatusQuestion == "status busy"), Voice?.Mode));
+        if (_poll.Interval != next)
+            _poll.Interval = next;
+    }
+
     async void Poll()
     {
         if (_polling)
@@ -2190,7 +2234,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged
         RefreshAudioRowStates();
         RaiseStatus();
         FollowLooking();
-        _poll.Interval = TimeSpan.FromMilliseconds(Voice?.Mode is "enrolling" or "testing" ? 200 : 500);
+        SetPollInterval();
         StatusTaken?.Invoke(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 

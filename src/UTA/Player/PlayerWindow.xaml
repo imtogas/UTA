@@ -234,15 +234,20 @@
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value><ControlTemplate TargetType="Button">
+                    <Grid>
                     <Border x:Name="Face" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                     </Border>
+                    <!-- A focus outline must not push the caption or icon inward. -->
+                    <Border x:Name="FocusRim" IsHitTestVisible="False" Visibility="Collapsed"
+                            CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource Mint}"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="Tag" Value="Round"><Setter TargetName="Face" Property="CornerRadius" Value="30"/></Trigger>
+                        <Trigger Property="Tag" Value="Round"><Setter TargetName="Face" Property="CornerRadius" Value="30"/><Setter TargetName="FocusRim" Property="CornerRadius" Value="30"/></Trigger>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".87"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".5"/></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".58"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Uta65DFB2}"/><Setter TargetName="Face" Property="BorderThickness" Value="1"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRim" Property="Visibility" Value="Visible"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate></Setter.Value>
             </Setter>
@@ -409,7 +414,7 @@
                     <Slider.Template>
                         <ControlTemplate TargetType="Slider">
                             <Grid Background="Transparent" Cursor="Hand">
-                                <ProgressBar x:Name="Timeline" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" Height="6" Margin="6,0" IsHitTestVisible="False" Focusable="False">
+                                <ProgressBar x:Name="Timeline" ValueChanged="SmoothProgress" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" Height="6" Margin="6,0" IsHitTestVisible="False" Focusable="False">
                                     <ProgressBar.Template>
                                         <ControlTemplate TargetType="ProgressBar">
                                             <Grid>

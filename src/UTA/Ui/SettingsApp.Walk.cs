@@ -987,8 +987,8 @@ public static partial class SettingsApp
         public bool CopyPicture(string path) => held($"copy picture {path}") || true;
         public ShareResult Transcode(string source, string target, SharePlan plan, long maxBytes, IProgress<double> progress, CancellationToken ct) =>
             inner.Transcode(source, target, plan, maxBytes, progress, ct);
-        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct) =>
-            inner.Cut(source, target, start, end, progress, ct);
+        public ShareResult Cut(string source, string target, double start, double end, IProgress<double> progress, CancellationToken ct, ShareAudio? audio = null) =>
+            inner.Cut(source, target, start, end, progress, ct, audio);
         public bool CopyToClipboard(string? file, string? text) => held($"clipboard {file ?? text}") || true;
         public void Launch(string target) => held($"open {target}");
         public Task<PublishOutcome> Publish(SharePlatform platform, string file, string caption, Action<string> status, CancellationToken ct)
@@ -1004,8 +1004,8 @@ public static partial class SettingsApp
         public void GrabFrames(string clip, double[] times, int width, bool exact, Action<int, BitmapSource?> done) =>
             inner.GrabFrames(clip, times, width, exact, done);
         public void ReleaseFrames() => inner.ReleaseFrames();
-        public BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended) =>
-            inner.Play(clip, from, to, width, height, position, ended);
+        public BitmapSource? Play(string clip, double from, double to, int width, int height, Action<double> position, Action<string?> ended, ShareAudio? audio = null) =>
+            inner.Play(clip, from, to, width, height, position, ended, audio);
         public void StopPlaying() => inner.StopPlaying();
         public void SetPlaybackVolume(double volume) => inner.SetPlaybackVolume(volume);
         public void After(TimeSpan delay, Action action) => inner.After(delay, action);

@@ -49,9 +49,12 @@ public static class LoadMeterTests
         Thread.Sleep(300);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         LoadReading second = first;
+        long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 5; i++)
             second = meter.Read();
+        long allocated = (GC.GetAllocatedBytesForCurrentThread() - before) / 5;
         double perRead = watch.Elapsed.TotalMilliseconds / 5;
+        Console.WriteLine($"load reading: {allocated} managed bytes each");
         Console.WriteLine($"load reading: {perRead:0.0} ms each (cpu {second.CpuPercent:0.00}%, encoder {second.EncoderPercent?.ToString("0") ?? "none"}, memory {second.MemoryBytes >> 20} MB)");
         Assert.True(second.CpuPercent is >= 0 and <= 100, $"a share of the machine ({second.CpuPercent})");
         Assert.True(second.MemoryBytes > 10L << 20, $"its memory ({second.MemoryBytes >> 20} MB)");

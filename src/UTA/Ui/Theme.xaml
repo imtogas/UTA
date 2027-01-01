@@ -191,7 +191,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="l:SegmentBar">
                     <Grid>
-                        <l:SlidingPiece x:Name="PART_Piece" Fill="{DynamicResource Accent}" Radius="18" Visibility="Hidden"/>
+                        <l:SlidingPiece x:Name="PART_Piece" Fill="{DynamicResource Accent}" Radius="12" Visibility="Hidden"/>
                         <ContentPresenter/>
                     </Grid>
                 </ControlTemplate>
@@ -212,7 +212,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <l:PressScale>
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="18" Padding="13,0" Height="36">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" BorderThickness="1" Height="36">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -267,7 +267,7 @@
                             <Setter TargetName="Label" Property="Visibility" Value="Collapsed"/>
                             <Setter TargetName="Ic" Property="Margin" Value="0"/>
                             <Setter TargetName="Badge" Property="Margin" Value="0"/>
-                            <Setter TargetName="Bd" Property="Padding" Value="9,0"/>
+                            <Setter TargetName="Bd" Property="Padding" Value="8,0"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

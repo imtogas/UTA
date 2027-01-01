@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -164,7 +165,30 @@ public static class WorkspacePreviewTests
             dialog.Close();
         }
         Assert.Equal(Color.FromRgb(255,84,116),Ui.Genesis.Brush("#65DFB2").Color,"New Genesis is always active");
-        hub.Open("library");Shot("genesis-library");
+        static IEnumerable<Button> Buttons(DependencyObject root)
+        {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            {
+                var child=VisualTreeHelper.GetChild(root,i);
+                if(child is Button button)yield return button;
+                else foreach(var nested in Buttons(child))yield return nested;
+            }
+        }
+        Button Nav(string label)=>Buttons(hub).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)==label);
+        void CheckMarker()
+        {
+            var button=Nav("Library");
+            var layout=(Grid)((StackPanel)((Grid)button.Parent).Parent).Parent;
+            var glass=(Border)layout.Children[0];
+            Assert.True(glass.IsVisible&&!glass.IsHitTestVisible&&
+                Math.Abs(button.TranslatePoint(new Point(),glass).Y)<2,"Glass selection follows the active page");
+        }
+        hub.Open("history");hub.Open("library");Shot("genesis-library");
+        CheckMarker();
+        Nav("Menu").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(100);CheckMarker();
+        Nav("Menu").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(100);CheckMarker();
         w.Section("lang");hub.Open("home");Shot("genesis-ar");
         w.Width=780;hub.Open("library");Shot("genesis-small");w.Width=1100;
         w.Section("lang");w.Section("player");Shot("genesis-player");
